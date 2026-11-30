@@ -7,8 +7,8 @@ Contents
 1. [How the project works](#1-how-the-project-works)
 2. [Requirements](#2-requirements)
 3. [Folder layout](#3-folder-layout)
-4. [Prepare the offline bundle (online PC)](#4-prepare-the-offline-bundle-online-pc)
-5. [Set up on an offline Windows PC](#5-set-up-on-an-offline-windows-pc)
+4. [Copy the project to a machine](#4-copy-the-project-to-a-machine)
+5. [Set up on a Windows PC](#5-set-up-on-a-windows-pc)
 6. [Set up on a Raspberry Pi 5](#6-set-up-on-a-raspberry-pi-5)
 7. [Check the installation](#7-check-the-installation)
 8. [Build a dataset](#8-build-a-dataset)
@@ -19,7 +19,7 @@ Contents
 13. [Use the standard `yolo` command](#13-use-the-standard-yolo-command)
 14. [Use the model from your own Python code](#14-use-the-model-from-your-own-python-code)
 15. [Licensing](#15-licensing)
-16. [Updating versions and adding platforms](#16-updating-versions-and-adding-platforms)
+16. [Rebuilding the bundle (maintainers only)](#16-rebuilding-the-bundle-maintainers-only)
 17. [Troubleshooting](#17-troubleshooting)
 18. [Command reference](#18-command-reference)
 
@@ -30,12 +30,15 @@ use `./detect.sh ...` with the same arguments, and `/` instead of `\` in paths.
 
 ## 1. How the project works
 
-- **Online once, offline forever.** `scripts/prepare_offline.ps1` downloads every Python package
-  (as wheel files), the YOLO26 pretrained weights, the fonts used to draw labels and a Python installer into
-  the project folder. After that, setup and all commands work with no network connection.
-- **Exact versions.** Package versions are resolved once and written to `requirements/lock/<target>.txt`.
-  The offline install uses only those files (`pip install --no-index`), so every machine gets identical
-  versions.
+- **Offline from the start.** The folder already contains a portable Python for Windows, every Python
+  package as wheel files, the YOLO26 pretrained weights and the fonts used to draw labels. Setup and all
+  commands work with no network connection, on a machine that has never been online, and nothing has to be
+  installed first.
+- **GPU or CPU.** Windows has two package bundles: NVIDIA CUDA and CPU-only. Setup picks the right one for the
+  PC. Training, validation and prediction work on both; on the CPU, training automatically uses lighter
+  settings (section 9.4).
+- **Exact versions.** Package versions are fixed in `requirements/lock/<target>.txt`. Setup installs only
+  those files (`pip install --no-index`), so every machine gets identical versions.
 - **Nothing leaves the folder.** The `detect` command sets Ultralytics' config directory to
   `vendor/Ultralytics/`, its weights folder to `weights/`, datasets to `datasets/` and outputs to `runs/`.
   It also sets `YOLO_OFFLINE=true` (no network checks or downloads) and `YOLO_AUTOINSTALL=false` (no
@@ -43,33 +46,37 @@ use `./detect.sh ...` with the same arguments, and `/` instead of `\` in paths.
 - **One command, plain YOLO underneath.** `detect` is a thin wrapper around the Ultralytics Python API with
   friendlier defaults and dataset tools. Any Ultralytics argument can be added as `key=value`.
 
-Bundled targets (built by default):
+Bundled targets:
 
 | Target folder | Machine | PyTorch build | Size |
 |---|---|---|---|
-| `win-cu130-py310` | Windows 10/11 x64, Python 3.10 | CUDA 13.0 (falls back to CPU if no NVIDIA GPU) | 2.0 GB |
-| `pi-aarch64-py313` | Raspberry Pi 5 (or 4), 64-bit Raspberry Pi OS Trixie | CPU | 0.3 GB |
+| `win-cu130-py310` | Windows 10/11 x64 with an NVIDIA GPU | CUDA 13.0 | 2.0 GB |
+| `win-cpu-py310` | Windows 10/11 x64 without an NVIDIA GPU | CPU | 0.3 GB |
+| `pi-aarch64-py313` | Raspberry Pi 5 (or 4), Raspberry Pi OS Trixie (Python 3.13) | CPU | 0.3 GB |
+| `pi-aarch64-py311` | Raspberry Pi 5 (or 4), Raspberry Pi OS Bookworm (Python 3.11) | CPU | 0.3 GB |
 
-With the five pretrained weights, fonts and the Python installer, the whole bundle is about 2.6 GB.
+Plus `vendor/python/` (portable Python 3.10 for Windows, 57 MB) and the five pretrained weights (0.23 GB).
+The whole bundle is about 3.3 GB.
 
 ## 2. Requirements
 
 **Windows training PC**
 
-- Windows 10 or 11, 64-bit.
-- Python 3.10 (the version used to build the bundle). The installer is included in `vendor/python/`.
-- For GPU training: an NVIDIA GPU and its **driver** installed. The driver is not part of the bundle because
-  it depends on the GPU model; download it from nvidia.com on any online PC and copy it over.
-  - `cu130` bundle (default): GTX 16 / RTX 20-series or newer, driver 580 or newer.
-  - `cu126` bundle: also older GPUs such as GTX 10-series, works with older drivers.
-  - No NVIDIA GPU: everything still works on the CPU, only training is much slower.
-- Disk: about 6 GB for the project with the bundle, plus your datasets.
+- Windows 10 or 11, 64-bit. Nothing else: Python is bundled (portable, not installed).
+- **CPU only:** works on any PC. Training is slower than on a GPU; a modern 8+ core CPU is fine for datasets
+  of a few hundred to a few thousand images with the `n` and `s` models.
+- **NVIDIA GPU (optional, much faster training):** GTX 16 / RTX 20-series or newer with **driver 580 or
+  newer** installed. The driver is the one thing that is not bundled, because it depends on the GPU model; it
+  usually comes with the PC or Windows Update. Without a working driver, setup still works and uses the CPU.
+  Older GPUs (GTX 10-series) need a `cu126` bundle (section 16).
+- Disk: about 3.3 GB for the project (1.3 GB without the CUDA bundle), plus `.venv` after setup (1.1 GB
+  CPU, about 3.5 GB CUDA), plus your datasets and runs.
 
 **Raspberry Pi**
 
 - Raspberry Pi 5 (recommended) or 4, **64-bit** Raspberry Pi OS.
-- Python version must match the bundle: Trixie = 3.13 (default bundle), Bookworm = 3.11
-  (build with `-PiPython 3.11`). Check with `python3 --version`.
+- Raspberry Pi OS Trixie (Python 3.13) or Bookworm (Python 3.11); both are bundled and setup picks the one
+  that matches `python3 --version`.
 - Camera Module (Picamera2, preinstalled on Raspberry Pi OS) or a USB webcam.
 - The Pi is for running detection. Training on a Pi is possible but extremely slow.
 
@@ -81,6 +88,7 @@ detect/
 ├── yolo.cmd / yolo.sh          launchers for the standard Ultralytics yolo command, kept offline
 ├── detect/                     Python package (CLI, dataset tools, camera loop)
 ├── configs/train.yaml          default training settings
+├── configs/train_cpu.yaml      extra settings applied when training on the CPU
 ├── datasets/<name>/            your datasets: data.yaml, images/{train,val,test}, labels/{train,val,test}
 ├── weights/                    YOLO26 pretrained weights (yolo26n/s/m/l/x.pt)
 ├── runs/
@@ -91,85 +99,72 @@ detect/
 │   ├── common.in, export.in    what to install (edit these to add packages)
 │   └── lock/<target>.txt       exact resolved versions per platform
 ├── scripts/
-│   ├── prepare_offline.ps1     ONLINE: download the bundle
-│   ├── setup_windows.ps1       OFFLINE: create .venv on Windows
-│   └── setup_pi.sh             OFFLINE: create .venv on the Pi
+│   ├── setup_windows.ps1       create .venv on Windows (offline)
+│   ├── setup_pi.sh             create .venv on the Pi (offline)
+│   └── prepare_offline.ps1     maintainers only, needs internet: rebuild/update the bundle
 ├── vendor/
+│   ├── python/cpython-3.10.*/  portable Python for Windows
 │   ├── wheels/<target>/        all Python packages as wheel files
-│   ├── Ultralytics/            fonts + Ultralytics settings.json
-│   └── python/                 Python installer for offline Windows PCs
+│   └── Ultralytics/            fonts + Ultralytics settings.json
 └── .venv/                      the Python environment (created by setup, one per machine)
 ```
 
-`.venv` is machine-specific. When you copy the project to another machine, delete or ignore `.venv` and run
-the setup script there.
+`.venv` is created by the setup script on each machine. It is tied to that machine and folder location;
+if you move or copy the folder, run the setup script again (it notices and rebuilds `.venv` by itself).
 
-## 4. Prepare the offline bundle (online PC)
+## 4. Copy the project to a machine
 
-Run on a Windows PC with internet and Python 3.10 installed:
+The folder is the complete, ready-to-use package. Copy it with a USB drive, network share or zip file. No
+internet connection and no installed software are needed on the target machine.
+
+What you can leave out when copying:
+
+| Leave out | When |
+|---|---|
+| `.venv/`, `.prep/`, `runs/` | always (created on demand, machine-specific, or old results) |
+| `vendor/wheels/pi-*` | copying to a Windows PC |
+| `vendor/wheels/win-*`, `vendor/python/` | copying to a Raspberry Pi |
+| `vendor/wheels/win-cu130-*` | Windows PC without an NVIDIA GPU (saves 2 GB) |
+| `vendor/wheels/win-cpu-*` | Windows PC with an NVIDIA GPU |
+| unused `weights/yolo26*.pt` | to save space; keep the sizes you train with |
+
+Copy the folder as it is. Do not use a git clone: the large bundled files are not stored in git.
+
+## 5. Set up on a Windows PC
+
+Open PowerShell in the project folder and run:
 
 ```powershell
-cd D:\PH\Projects\detect
-powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
+powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1
 ```
 
-What it does:
+The script, with no network access:
 
-1. Creates a temporary tool environment in `.prep/` with `pip` and `uv`.
-2. Resolves exact versions for each target and writes `requirements/lock/<target>.txt`.
-3. Downloads all wheels into `vendor/wheels/<target>/` (the Windows CUDA bundle is about 2 GB).
-4. Downloads `yolo26n/s/m/l/x.pt` into `weights/` and `Arial.ttf`, `Arial.Unicode.ttf` into
-   `vendor/Ultralytics/`.
-5. Downloads the Python 3.10 installer into `vendor/python/`.
-6. Creates `.venv` on this PC from the downloaded wheels with `--no-index`, which proves the bundle is
-   complete, then runs `detect check`.
+1. Looks for an NVIDIA graphics card and picks the bundle: `win-cu130-*` if one is found, otherwise
+   `win-cpu-*`.
+2. Uses the bundled portable Python from `vendor\python\` (nothing is installed in Windows).
+3. Creates `.venv` and installs every package from `vendor\wheels\<bundle>` with `--no-index`.
+4. Runs `.\detect check`.
 
 Options:
 
-| Option | Default | Meaning |
-|---|---|---|
-| `-Targets windows,pi` | both | which bundles to build |
-| `-Cuda cu130\|cu126\|cpu` | `cu130` | Windows PyTorch build (see section 2). `cpu` is much smaller (well under 1 GB) |
-| `-PiPython 3.13\|3.11\|3.12` | `3.13` | Python version on the Pi |
-| `-Weights yolo26n,yolo26s` | all five | pretrained weights to include |
-| `-Python <path>` | `python` | Python used for the Windows bundle (its version is what offline PCs need) |
-| `-NoVenv` | off | skip creating `.venv` on this PC |
+| Option | Meaning |
+|---|---|
+| `-Device cpu` | use the CPU bundle even if an NVIDIA GPU is present |
+| `-Device cuda` | use the CUDA bundle even if no NVIDIA GPU was detected |
+| `-Recreate` | delete and rebuild `.venv` |
+| `-Python C:\path\python.exe` | use another Python 3.10 instead of the bundled one |
 
-Examples:
+Running the script again is safe. It rebuilds `.venv` automatically when the bundle changes (for example
+`-Device cpu` after a CUDA setup) or when `.venv` no longer works because the folder moved.
 
-```powershell
-# Older GPU, Raspberry Pi OS Bookworm, only the small models:
-powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -Cuda cu126 -PiPython 3.11 -Weights yolo26n,yolo26s
-
-# Rebuild only the Pi bundle:
-powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -Targets pi
-```
-
-The script is safe to re-run: files that already exist are skipped.
-
-**Copying the project.** Copy the whole `detect` folder (USB drive, network share). You can leave out
-`.venv/`, `.prep/` and `runs/`. To save space on the Pi, you can also leave out the Windows wheel folder
-and the Python installer, and vice versa.
-
-## 5. Set up on an offline Windows PC
-
-1. If Python 3.10 is not installed, run the installer in `vendor\python\` and tick
-   **"Add python.exe to PATH"**.
-2. For GPU training, install the NVIDIA driver (see section 2).
-3. Open PowerShell in the project folder and run:
-
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1
-   ```
-
-   Options: `-Python C:\path\to\python.exe` to use a specific Python, `-Recreate` to rebuild `.venv`.
-
-The script checks the Python version, creates `.venv`, installs every package from
-`vendor\wheels\<target>` with no network access and runs `.\detect check`.
+For GPU training, the NVIDIA driver must be installed (section 2). If you install a GPU or driver later,
+run the setup script again; it switches to the CUDA bundle.
 
 ## 6. Set up on a Raspberry Pi 5
 
-1. Install **64-bit** Raspberry Pi OS (Desktop recommended; see Troubleshooting for Lite).
+1. Install **64-bit** Raspberry Pi OS, Trixie or Bookworm (Desktop recommended; see Troubleshooting for
+   Lite).
 2. Copy the project folder to the Pi, for example to `~/detect`.
 3. Run:
 
@@ -179,8 +174,9 @@ The script checks the Python version, creates `.venv`, installs every package fr
    chmod +x detect.sh yolo.sh
    ```
 
-The `.venv` is created with access to system packages so the Raspberry Pi camera library (Picamera2) can be
-used. `--recreate` rebuilds it.
+The script uses the system `python3`, picks the matching bundle (`pi-aarch64-py313` or `pi-aarch64-py311`)
+and installs it offline. The `.venv` has access to system packages so the Raspberry Pi camera library
+(Picamera2) can be used. `--recreate` rebuilds it.
 
 ## 7. Check the installation
 
@@ -192,9 +188,10 @@ used. `--recreate` rebuilds it.
 Example output (a PC without an NVIDIA GPU):
 
 ```text
-python       3.10.6 (AMD64)
-torch        2.14.1+cu130 (CUDA 13.0)
-device       CPU, 20 threads (CUDA build, but no NVIDIA GPU or driver found)
+python       3.10.22 (AMD64)
+bundle       win-cpu-py310
+torch        2.14.1+cpu (CPU-only build)
+device       CPU, 20 threads
 ultralytics  8.4.223
 opencv       5.1.0.95
 ncnn         1.0.20261020
@@ -209,15 +206,15 @@ fonts        Arial.ttf, Arial.Unicode.ttf
 Smoke test: yolo26n.pt on bus.jpg -> {'bus': 1, 'person': 4} in 7.1s
 ```
 
-With a working NVIDIA GPU, `device` shows `GPU: NVIDIA ...`. If it says
-`CPU ... (CUDA build, but no NVIDIA GPU or driver found)` on a GPU PC, the driver is missing or the GPU is not
-supported by the bundle's CUDA version.
+On a PC with a working NVIDIA GPU, `bundle` is `win-cu130-py310` and `device` shows `GPU: NVIDIA ...`. If it
+says `CPU ... (CUDA build, but no NVIDIA GPU or driver found)`, the driver is missing or too old, or the GPU
+is not supported by the bundle's CUDA version. Training then still works on the CPU.
 
 **Test the whole pipeline without your own data:**
 
 ```powershell
 .\detect dataset demo                                 # synthetic red circles (tomato) and green ellipses (pepper)
-.\detect train --data demo --epochs 10 --imgsz 320    # about a minute on a modern CPU
+.\detect train --data demo --epochs 10                # about a minute on a modern CPU
 .\detect predict --model runs\train\demo-yolo26n --source datasets\demo\images\test
 ```
 
@@ -408,13 +405,49 @@ appended if the folder exists. Use `--name` to choose the name.
 
 The full list is in the Ultralytics documentation under "Train settings"; all of them work as `key=value`.
 
-### 9.4 GPU or CPU
+### 9.4 Training on the CPU
 
-With the CUDA bundle and a working driver, training uses the GPU automatically. Watch the first lines of
-output: `CUDA:0 (NVIDIA ...)` means GPU, `CPU` means CPU. Force with `--device 0` or `--device cpu`.
+Training works without a GPU. The `detect train` command decides the device like this:
 
-On CPU, use a small model and image size while experimenting:
-`.\detect train --data tomato --model yolo26n.pt --imgsz 320 --epochs 30`.
+- `--device` (or `device:` in the config) set: use it. `cpu` forces the CPU, `0` the first GPU.
+- Not set: the first NVIDIA GPU if PyTorch can use one, otherwise the CPU.
+
+When training runs on the CPU, `configs\train_cpu.yaml` is applied on top of `configs\train.yaml`:
+
+| Setting | CPU value | Why |
+|---|---|---|
+| `imgsz` | 416 | about 2.4× less compute per image than 640; a good input size for the Raspberry Pi too |
+| `batch` | 8 | lower memory use, more weight updates per epoch |
+| `workers` | 2 | leaves CPU cores for the training itself |
+| `cache` | ram | images are decoded once instead of every epoch (Ultralytics checks free RAM first) |
+
+The first lines of output confirm it:
+
+```text
+No GPU in use: training on the CPU (20 threads).
+CPU defaults from configs/train_cpu.yaml: imgsz=416, batch=8, workers=2, cache=ram
+```
+
+Anything you pass on the command line still wins, for example `--imgsz 640` or `cache=false`. Edit
+`configs\train_cpu.yaml` to change the CPU defaults, or pass `--cpu-config none` to train on the CPU with
+`train.yaml` settings only.
+
+How long it takes depends on the CPU, the number of images, `imgsz` and the model size. Measured on a
+12th-generation Core i7 (20 threads), the `n` model at 416 needs about 9 seconds per 100 training images per
+epoch, including validation; the demo (84 images, 10 epochs) takes about 75 seconds. So 1,000 images for 100
+epochs is roughly 2.5 hours. Expect `s` to be about 3× slower and `m` about 8×. To keep CPU training
+practical:
+
+- Use `yolo26n.pt` or `yolo26s.pt`. `m`, `l`, `x` are very slow on a CPU.
+- Start with fewer epochs (`--epochs 50`) and let `patience` stop training early.
+- Train at the size you will deploy at (320–416 for the Raspberry Pi) instead of 640.
+- Close other heavy programs; PyTorch uses all CPU cores.
+- Check the speed after the first epoch (the progress bar shows seconds per iteration) and adjust before
+  committing to a long run.
+
+To train on the CPU even on a GPU PC: `.\detect train --data tomato --device cpu`.
+
+On a GPU PC, watch the first line of the Ultralytics output: `CUDA:0 (NVIDIA ...)` means the GPU is used.
 
 ### 9.5 Interrupt and resume
 
@@ -606,33 +639,51 @@ licensed under **AGPL-3.0**:
 
 The rest of this project's dependencies use permissive licenses (BSD, MIT, Apache 2.0).
 
-## 16. Updating versions and adding platforms
+## 16. Rebuilding the bundle (maintainers only)
 
-Versions are pinned in two places:
+Normal use never needs this section: the folder already contains the complete bundle. Rebuild it only to
+change versions, add packages or add platforms. This is the one step that needs internet, and it runs on a
+Windows PC with any Python installed:
 
-- `requirements/common.in` and `requirements/export.in`: package list (Ultralytics version, export tools).
-- `scripts/prepare_offline.ps1`: `$TorchVersion`, `$TorchvisionVersion` and the weights release URL.
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
+```
 
-To update: edit them, delete `vendor/wheels/` and `requirements/lock/`, re-run the prepare script online,
-then re-run the setup script on each machine (`-Recreate` / `--recreate` for a clean environment).
+It downloads the portable Python, resolves exact versions into `requirements\lock\`, downloads all wheels
+into `vendor\wheels\`, the weights and fonts, removes wheels that are no longer locked, and finally rebuilds
+`.venv` on that PC from the bundle to prove it installs offline. Files that already exist are skipped. Then
+copy the updated folder to the machines and run their setup script again.
 
-Python 3.10 reached end of life in October 2026. To move the Windows bundle to Python 3.12, install it on
-the online PC and run the prepare script with `-Python C:\path\to\python312\python.exe`; offline PCs then
-need Python 3.12 (the installer is bundled automatically).
+| Option | Default | Meaning |
+|---|---|---|
+| `-Targets windows,pi` | both | which bundles to build |
+| `-WindowsBuilds cu130,cpu` | `cu130,cpu` | PyTorch builds for Windows. Add `cu126` for older NVIDIA GPUs (GTX 10-series) or older drivers |
+| `-WindowsPython 3.10` | `3.10` | portable Python version for Windows (3.10–3.13) |
+| `-PiPython 3.13,3.11` | `3.13,3.11` | Python versions for Raspberry Pi bundles |
+| `-Weights yolo26n,yolo26s` | all five | pretrained weights to include |
+| `-Python <path>` | `python` | any Python on the online PC, only used to run the download tools |
+| `-NoVenv` | off | skip rebuilding `.venv` on the online PC |
 
-To add packages (for example `tensorboard`), add them to `requirements/common.in` (all targets) or
-`export.in` (Windows only) and re-run the prepare script.
+Versions are pinned in `requirements\common.in`, `requirements\export.in` (Windows-only export tools) and at
+the top of `scripts\prepare_offline.ps1` (`$TorchVersion`, `$TorchvisionVersion`, weights release). Add
+packages to the `.in` files and re-run the script.
+
+Python 3.10 reached end of life in October 2026. To move Windows to Python 3.12, run the script with
+`-WindowsPython 3.12`; it bundles portable Python 3.12 and builds `win-*-py312` wheels. Delete the old
+`vendor\wheels\win-*-py310` folders and `vendor\python\cpython-3.10.*` afterwards.
 
 ## 17. Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `Model 'xyz' not found ... cannot be downloaded` | Use a bundled name (`yolo26n.pt` ...), a run folder, or a file path. To get other weights, prepare them online with `-Weights` |
-| `The bundle was built for Python X but ... is Python Y` | Install the matching Python (`vendor\python\`) or rebuild the bundle for your version |
-| `device` shows CPU on a GPU PC | Install/update the NVIDIA driver (580+ for `cu130`). For older GPUs rebuild with `-Cuda cu126` |
+| `Model 'xyz' not found ... cannot be downloaded` | Use a bundled name (`yolo26n.pt` ...), a run folder, or a file path |
+| `No Windows bundle` / `No bundled Python` | The folder was copied incompletely (or cloned from git). Copy the whole folder again |
+| Pi: `No bundle for Python X` | Use Raspberry Pi OS Trixie (3.13) or Bookworm (3.11), or add the version to the bundle (section 16) |
+| `device` shows CPU on a GPU PC | Install/update the NVIDIA driver (580+), then run `setup_windows.ps1` again. GTX 10-series and older need a `cu126` bundle (section 16) |
 | `CUDA out of memory` | Lower `--batch` (8, 4) or `--imgsz`, or use `--batch -1` |
 | Windows: `BrokenPipeError` / `DataLoader worker exited` | `workers=0`, or lower `workers` |
-| Training is very slow on CPU | Expected. Use `yolo26n`, `--imgsz 320`, fewer epochs, or a GPU PC |
+| Training is very slow on CPU | See section 9.4: `yolo26n`/`yolo26s`, `--imgsz 320`, fewer epochs |
+| CPU training uses too much RAM | Set `cache: false` in `configs\train_cpu.yaml` or pass `cache=false` |
 | mAP stays near 0 | Check labels: run `dataset check`, open `train_batch0.jpg` to see if boxes are on the objects. Wrong class order in `classes.txt` is a common cause |
 | Many false detections | Raise `--conf`, add background images and hard negatives to the training set |
 | Pi: `ImportError: libGL.so.1` | Use Raspberry Pi OS Desktop, or install the `libgl1` package (download the `.deb` online, `sudo apt install ./libgl1*.deb`) |
@@ -650,8 +701,9 @@ detect check [--smoke]
 detect dataset demo   [--name demo] [--count 200] [--size 640] [--seed 0]
 detect dataset split  SOURCE --name NAME [--classes ...] [--val 0.2] [--test 0.0] [--seed 0] [--move] [--overwrite]
 detect dataset check  DATA
-detect train   [--data DATA] [--model yolo26n.pt] [--config train.yaml] [--epochs N] [--imgsz N] [--batch N]
-               [--device D] [--workers N] [--patience N] [--name NAME] [--resume RUN] [key=value ...]
+detect train   [--data DATA] [--model yolo26n.pt] [--config train.yaml] [--cpu-config train_cpu.yaml|none]
+               [--epochs N] [--imgsz N] [--batch N] [--device D] [--workers N] [--patience N] [--name NAME]
+               [--resume RUN] [key=value ...]
 detect val     --model MODEL [--data DATA] [--split val|test|train] [--imgsz N] [--batch N] [--conf X] [--iou X]
                [--device D] [--name NAME] [key=value ...]
 detect predict --model MODEL --source SOURCE [--conf X] [--iou X] [--imgsz N] [--classes ...] [--max-det N]

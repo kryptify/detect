@@ -1,9 +1,12 @@
 # vendor
 
-Offline bundle created by `scripts/prepare_offline.ps1` (not stored in git):
+The offline bundle. Everything the project needs at run time is here; nothing is downloaded. It is
+(re)built by `scripts/prepare_offline.ps1` and is not stored in git.
 
-- `wheels/<target>/` — every Python package for that platform, installed with `pip --no-index`.
-- `wheels/windows-target.txt`, `wheels/pi-target.txt` — which wheel folder each setup script uses.
+- `wheels/<target>/` — every Python package for that platform, installed with `pip --no-index`:
+  - `win-cu130-py310` — Windows with an NVIDIA GPU
+  - `win-cpu-py310` — Windows without an NVIDIA GPU
+  - `pi-aarch64-py313`, `pi-aarch64-py311` — Raspberry Pi OS Trixie / Bookworm
+- `python/cpython-3.10.*/` — portable Python for Windows, used by `scripts/setup_windows.ps1`.
 - `Ultralytics/` — Ultralytics config folder (`YOLO_CONFIG_DIR` points at `vendor/`): label fonts and
   `settings.json` with paths into this project.
-- `python/` — Python installer for offline Windows PCs.

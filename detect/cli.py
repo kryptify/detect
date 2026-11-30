@@ -104,6 +104,21 @@ def _class_ids(model, classes: list[str] | None) -> list[int] | None:
     return ids
 
 
+def _gpu_available() -> bool:
+    import warnings
+
+    import torch
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # CUDA builds warn when no NVIDIA driver is installed
+        return torch.cuda.is_available()
+
+
+def _bundle() -> str:
+    marker = Path(sys.prefix) / "detect-bundle.txt"
+    return marker.read_text(encoding="utf-8").strip() if marker.is_file() else "unknown"
+
+
 def _batch(text: str) -> int | float:
     value = float(text)
     return int(value) if value.is_integer() else value
@@ -123,19 +138,15 @@ def cmd_check(a, extra) -> int:
         ("detect", __version__),
         ("python", f"{sys.version.split()[0]} ({platform.machine()})"),
         ("os", platform.platform()),
+        ("bundle", _bundle()),
     ]
     ok = True
     try:
-        import warnings
-
         import torch
 
         cuda_build = torch.version.cuda
         rows.append(("torch", f"{torch.__version__} ({'CUDA ' + cuda_build if cuda_build else 'CPU-only build'})"))
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")  # CUDA builds warn when no NVIDIA driver is installed
-            has_gpu = torch.cuda.is_available()
-        if has_gpu:
+        if _gpu_available():
             gpus = ", ".join(torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count()))
             rows.append(("device", f"GPU: {gpus}"))
         else:
@@ -229,13 +240,24 @@ def cmd_train(a, extra) -> int:
     cfg.pop("model", None)
     name = a.name or f"{Path(data).parent.name}-{Path(model_path).stem}"
 
-    args = _merge(
-        cfg,
-        {"epochs": a.epochs, "imgsz": a.imgsz, "batch": a.batch, "device": a.device, "workers": a.workers,
-         "patience": a.patience},
-        _overrides(extra),
-    )
+    cli = {"epochs": a.epochs, "imgsz": a.imgsz, "batch": a.batch, "device": a.device, "workers": a.workers,
+           "patience": a.patience}
+    overrides = _overrides(extra)
+    device = _merge(cfg, cli, overrides).get("device")
+    on_cpu = str(device).lower() == "cpu" if device not in (None, "") else not _gpu_available()
+
+    cpu_cfg = {}
+    if on_cpu and str(a.cpu_config).lower() not in ("", "none"):
+        cpu_cfg = _load_config(a.cpu_config)
+    args = _merge(cfg, cpu_cfg, cli, overrides)
     args.update(data=data, project=str(env.RUNS_DIR / "train"), name=name)
+    if on_cpu:
+        args["device"] = "cpu"
+        applied = {k: args[k] for k in cpu_cfg if k in args}
+        print(f"No GPU in use: training on the CPU ({os.cpu_count()} threads).")
+        if cpu_cfg:
+            print(f"CPU defaults from configs/{Path(a.cpu_config).name}: "
+                  + ", ".join(f"{k}={v}" for k, v in applied.items()))
 
     print(f"Training {Path(model_path).name} on {_rel(data)}")
     model = YOLO(model_path)
@@ -373,6 +395,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--data", help="data.yaml path or dataset name under datasets/")
     s.add_argument("--model", help="starting weights (default yolo26n.pt) or a model YAML to train from scratch")
     s.add_argument("--config", default="train.yaml", help="training config (default configs/train.yaml)")
+    s.add_argument("--cpu-config", default="train_cpu.yaml",
+                   help="extra settings applied when training on the CPU (default configs/train_cpu.yaml; none = off)")
     s.add_argument("--epochs", type=int)
     s.add_argument("--imgsz", type=int, help="training image size")
     s.add_argument("--batch", type=_batch, help="batch size; -1 = auto for GPU memory, 0.7 = use 70%% of GPU memory")

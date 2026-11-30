@@ -1,26 +1,27 @@
 <#
 .SYNOPSIS
-    Download everything the project needs to run offline. Run once on a Windows PC WITH internet.
+    MAINTAINERS ONLY: rebuild or update the offline bundle. Needs internet.
 
 .DESCRIPTION
-    1. Resolves exact package versions for each target and writes lock files to requirements/lock/.
-    2. Downloads every wheel into vendor/wheels/<target>/.
-    3. Downloads YOLO26 pretrained weights into weights/ and plotting fonts into vendor/Ultralytics/.
-    4. Downloads the matching Python installer into vendor/python/ (for offline Windows PCs).
-    5. Creates .venv on this PC from the downloaded wheels (proves the bundle installs offline).
+    The project folder already contains a complete bundle, so normal use never needs this script.
+    Run it on a Windows PC with internet only to change versions, add packages or add platforms.
 
-    Afterwards copy the whole project folder to the offline machine(s).
+    1. Downloads a portable Python for Windows into vendor/python/ (no installation needed on target PCs).
+    2. Resolves exact package versions for each target and writes lock files to requirements/lock/.
+    3. Downloads every wheel into vendor/wheels/<target>/.
+    4. Downloads YOLO26 pretrained weights into weights/ and plotting fonts into vendor/Ultralytics/.
+    5. Recreates .venv on this PC from the bundle (proves the bundle installs offline).
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
 
 .EXAMPLE
-    # Older NVIDIA GPU (GTX 10-series) or driver older than 580:
-    powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -Cuda cu126
+    # Older NVIDIA GPUs (GTX 10-series) or drivers older than 580, plus the CPU build:
+    powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -WindowsBuilds cu126,cpu
 
 .EXAMPLE
-    # Raspberry Pi OS Bookworm (Python 3.11) instead of Trixie (Python 3.13), only small weights:
-    powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -PiPython 3.11 -Weights yolo26n,yolo26s
+    # Only the small weights, only the Pi bundles:
+    powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1 -Targets pi -Weights yolo26n,yolo26s
 #>
 [CmdletBinding()]
 param(
@@ -28,22 +29,27 @@ param(
     [ValidateSet("windows", "pi")]
     [string[]]$Targets = @("windows", "pi"),
 
-    # PyTorch build for Windows: cu130 (GTX 16 / RTX 20-series and newer, driver >= 580),
-    # cu126 (also older GPUs such as GTX 10-series, older drivers), or cpu (no NVIDIA GPU).
+    # PyTorch builds for Windows. setup_windows.ps1 picks one per PC:
+    # cu130 = NVIDIA GTX 16 / RTX 20-series and newer, driver >= 580; cu126 = also older GPUs (GTX 10-series);
+    # cpu = PCs without an NVIDIA GPU (much smaller).
     [ValidateSet("cu130", "cu126", "cpu")]
-    [string]$Cuda = "cu130",
+    [string[]]$WindowsBuilds = @("cu130", "cpu"),
 
-    # Python version on the Raspberry Pi: 3.13 = Raspberry Pi OS Trixie, 3.11 = Bookworm.
+    # Python version bundled for Windows (portable, no installation needed).
+    [ValidateSet("3.10", "3.11", "3.12", "3.13")]
+    [string]$WindowsPython = "3.10",
+
+    # Python versions on the Raspberry Pi: 3.13 = Raspberry Pi OS Trixie, 3.11 = Bookworm.
     [ValidateSet("3.11", "3.12", "3.13")]
-    [string]$PiPython = "3.13",
+    [string[]]$PiPython = @("3.13", "3.11"),
 
     # Pretrained weights to bundle (n < s < m < l < x: bigger is more accurate and slower).
     [string[]]$Weights = @("yolo26n", "yolo26s", "yolo26m", "yolo26l", "yolo26x"),
 
-    # Python used for the Windows bundle. The offline Windows PC must have the same major.minor version.
+    # Any Python on this PC, only used to run the download tools.
     [string]$Python = "python",
 
-    # Skip creating .venv on this PC after downloading.
+    # Skip recreating .venv on this PC after downloading.
     [switch]$NoVenv
 )
 
@@ -55,7 +61,6 @@ $TorchvisionVersion = "0.29.1"
 $WeightsRelease = "https://github.com/ultralytics/assets/releases/download/v8.4.0"
 $FontsRelease = "https://github.com/ultralytics/assets/releases/download/v0.0.0"
 $Fonts = @("Arial.ttf", "Arial.Unicode.ttf")
-$PythonInstallers = @{ "3.10" = "3.10.11"; "3.11" = "3.11.9"; "3.12" = "3.12.10" }
 
 $Root = Split-Path -Parent $PSScriptRoot
 $PrepDir = Join-Path $Root ".prep"
@@ -74,7 +79,7 @@ function Save-Url {
     Write-Host "  download $Url"
     $tmp = "$OutFile.part"
     Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing
-    # Antivirus often holds a freshly downloaded .exe for a few seconds.
+    # Antivirus often holds a freshly downloaded file for a few seconds.
     for ($i = 1; ; $i++) {
         try { Move-Item -Force $tmp $OutFile; break }
         catch { if ($i -ge 30) { throw }; Start-Sleep -Seconds 2 }
@@ -85,11 +90,6 @@ function Write-Step([string]$Text) { Write-Host "`n=== $Text ===" -ForegroundCol
 
 # ---------------------------------------------------------------------------------------------
 Write-Step "Tooling"
-$hostVersion = (& $Python -c "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')").Trim()
-if ($LASTEXITCODE -ne 0) { throw "Python not found: $Python" }
-$hostTag = $hostVersion.Replace(".", "")
-Write-Host "Windows bundle Python: $hostVersion ($Python)"
-
 $prepVenv = Join-Path $PrepDir "venv"
 $prepPy = Join-Path $prepVenv "Scripts\python.exe"
 if (-not (Test-Path $prepPy)) { Invoke-Checked $Python @("-m", "venv", $prepVenv) }
@@ -126,40 +126,57 @@ function Build-Target {
     if ($ExtraIndex) { $dlArgs += @("--extra-index-url", $ExtraIndex) }
     Invoke-Checked $prepPy $dlArgs
 
+    # Drop wheels left over from older lock files.
+    $keep = @{}
+    foreach ($line in Get-Content $lockFile) {
+        if ($line -match '^([A-Za-z0-9_.\-]+)==([^\s;]+)') {
+            $keep[(($Matches[1] -replace '[-_.]+', '_').ToLower() + '-' + $Matches[2].ToLower())] = $true
+        }
+    }
+    foreach ($whl in Get-ChildItem $wheelDir -Filter *.whl) {
+        $parts = $whl.Name.Split('-')
+        $key = (($parts[0] -replace '[-_.]+', '_').ToLower() + '-' + $parts[1].Replace('%2B', '+').ToLower())
+        if (-not $keep.ContainsKey($key)) { Write-Host "  remove stale $($whl.Name)"; Remove-Item $whl.FullName }
+    }
+
     $size = (Get-ChildItem $wheelDir -File | Measure-Object Length -Sum).Sum / 1GB
     Write-Host ("Wheels: vendor\wheels\{0}  ({1:N2} GB)" -f $Name, $size)
 }
 
 if ($Targets -contains "windows") {
-    $winName = "win-$Cuda-py$hostTag"
-    $torchIndex = "https://download.pytorch.org/whl/$Cuda"
-    $req = @($common) + @($export) + @("torch==$TorchVersion+$Cuda", "torchvision==$TorchvisionVersion+$Cuda")
-    Build-Target -Name $winName -PyVersion $hostVersion -UvPlatform "x86_64-pc-windows-msvc" `
-        -PipPlatforms @("win_amd64") -Requirements $req -ExtraIndex $torchIndex
-    [IO.File]::WriteAllText((Join-Path $WheelRoot "windows-target.txt"), $winName)
-
-    Write-Step "Python installer for offline Windows PCs"
+    Write-Step "Portable Python $WindowsPython for Windows"
     $pyDir = Join-Path $Root "vendor\python"
-    New-Item -ItemType Directory -Force -Path $pyDir | Out-Null
-    if ($PythonInstallers.ContainsKey($hostVersion)) {
-        $v = $PythonInstallers[$hostVersion]
-        Save-Url "https://www.python.org/ftp/python/$v/python-$v-amd64.exe" (Join-Path $pyDir "python-$v-amd64.exe")
-    } else {
-        Write-Warning "No installer mapping for Python $hostVersion; put a matching installer in vendor\python manually."
+    Invoke-Checked $uv @("python", "install", $WindowsPython, "--install-dir", $pyDir, "--no-bin", "--no-registry")
+    Get-ChildItem $pyDir -Filter "*.exe" -File | Remove-Item -Force   # installers from older bundle layouts
+    # uv's minor-version junction stores an absolute path that breaks when the folder is copied.
+    Get-ChildItem $pyDir -Force | Where-Object { $_.LinkType -or $_.Name -in ".temp", ".lock" } |
+        ForEach-Object { if ($_.LinkType) { $_.Delete() } else { Remove-Item $_.FullName -Recurse -Force } }
+    $portable = Get-ChildItem $pyDir -Directory -Filter "cpython-$WindowsPython.*-windows-x86_64-none" |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if (-not $portable) { throw "Portable Python $WindowsPython not found in $pyDir" }
+    Write-Host "Portable Python: vendor\python\$($portable.Name)"
+
+    $tag = $WindowsPython.Replace(".", "")
+    foreach ($build in $WindowsBuilds) {
+        $torchIndex = "https://download.pytorch.org/whl/$build"
+        $req = @($common) + @($export) + @("torch==$TorchVersion+$build", "torchvision==$TorchvisionVersion+$build")
+        Build-Target -Name "win-$build-py$tag" -PyVersion $WindowsPython -UvPlatform "x86_64-pc-windows-msvc" `
+            -PipPlatforms @("win_amd64") -Requirements $req -ExtraIndex $torchIndex
     }
 }
 
 if ($Targets -contains "pi") {
-    $piTag = $PiPython.Replace(".", "")
-    $piName = "pi-aarch64-py$piTag"
     # glibc 2.36 = Raspberry Pi OS Bookworm (Trixie is newer). pip needs every older manylinux tag listed explicitly.
     $piPlatforms = @(36..17 | ForEach-Object { "manylinux_2_$($_)_aarch64" }) + @("manylinux2014_aarch64")
     # PyPI's aarch64 torch is the CUDA build (~2.5 GB of NVIDIA libraries); the Pi needs the CPU build.
     $req = @($common) + @("torch==$TorchVersion+cpu", "torchvision==$TorchvisionVersion+cpu")
-    Build-Target -Name $piName -PyVersion $PiPython -UvPlatform "aarch64-manylinux_2_36" `
-        -PipPlatforms $piPlatforms -Requirements $req -ExtraIndex "https://download.pytorch.org/whl/cpu"
-    [IO.File]::WriteAllText((Join-Path $WheelRoot "pi-target.txt"), $piName)
+    foreach ($v in $PiPython) {
+        Build-Target -Name "pi-aarch64-py$($v.Replace('.', ''))" -PyVersion $v -UvPlatform "aarch64-manylinux_2_36" `
+            -PipPlatforms $piPlatforms -Requirements $req -ExtraIndex "https://download.pytorch.org/whl/cpu"
+    }
 }
+
+foreach ($old in "windows-target.txt", "pi-target.txt") { Remove-Item (Join-Path $WheelRoot $old) -ErrorAction SilentlyContinue }
 
 # ---------------------------------------------------------------------------------------------
 Write-Step "Pretrained weights"
@@ -177,13 +194,13 @@ foreach ($f in $Fonts) { Save-Url "$FontsRelease/$f" (Join-Path $fontDir $f) }
 
 # ---------------------------------------------------------------------------------------------
 if (($Targets -contains "windows") -and -not $NoVenv) {
-    Write-Step "Create .venv on this PC from the bundle (offline install test)"
-    & (Join-Path $PSScriptRoot "setup_windows.ps1") -Python $Python
+    Write-Step "Recreate .venv on this PC from the bundle (offline install test)"
+    & (Join-Path $PSScriptRoot "setup_windows.ps1") -Recreate
     if ($LASTEXITCODE -ne 0) { throw "setup_windows.ps1 failed" }
 }
 
 $total = (Get-ChildItem (Join-Path $Root "vendor"), $weightsDir -Recurse -File | Measure-Object Length -Sum).Sum / 1GB
 Write-Step ("Done. Offline bundle size: {0:N2} GB" -f $total)
-Write-Host "Copy the whole folder '$Root' to the offline machine, then run:"
+Write-Host "The folder '$Root' is complete. Copy it to any offline machine and run:"
 Write-Host "  Windows:      powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1"
 Write-Host "  Raspberry Pi: bash scripts/setup_pi.sh"

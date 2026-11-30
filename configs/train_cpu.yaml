@@ -1,0 +1,8 @@
+# Applied automatically on top of train.yaml when training runs on the CPU
+# (no NVIDIA GPU found, or --device cpu). Command-line options and key=value pairs still override these.
+# Disable with:  detect train ... --cpu-config none
+
+imgsz: 416        # about 2.4x less compute than 640; also a good input size for Raspberry Pi deployment
+batch: 8          # smaller steps keep memory use low and update weights more often
+workers: 2        # leave CPU cores for training itself; data loading is cheap next to CPU training
+cache: ram        # decode images once instead of every epoch (uses RAM: roughly 0.5 MB per image at 416)
