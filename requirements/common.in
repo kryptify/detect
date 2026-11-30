@@ -1,0 +1,5 @@
+# Packages installed on every target (Windows and Raspberry Pi).
+# torch / torchvision are pinned per target by scripts/prepare_offline.ps1.
+ultralytics==8.4.223
+lap>=0.5.12        # object tracking (model.track)
+ncnn               # fast CPU inference of exported *_ncnn_model folders

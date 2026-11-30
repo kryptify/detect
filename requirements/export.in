@@ -1,0 +1,5 @@
+# Packages needed to export trained models (installed on the Windows training PC).
+onnx>=1.12.0,<2.0.0
+onnxslim>=0.1.82
+onnxruntime
+pnnx==20260526     # pinned by ultralytics 8.4.223 for NCNN export

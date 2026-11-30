@@ -1,0 +1,33 @@
+# Offline bundle contents (large binaries, rebuilt with scripts/prepare_offline.ps1)
+vendor/wheels/
+vendor/python/
+vendor/Ultralytics/
+.prep/
+.prep_log*.txt
+weights/*.pt
+weights/*.onnx
+weights/*_ncnn_model/
+weights/*_openvino_model/
+
+# Virtual environments
+.venv/
+venv/
+
+# Training / inference outputs
+runs/
+exports/
+
+# Datasets (images and labels are usually too large for git)
+datasets/*/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/

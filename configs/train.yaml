@@ -1,0 +1,44 @@
+# Default settings for `detect train`.
+# Priority: this file < command-line options (--epochs ...) < key=value pairs on the command line.
+# Every Ultralytics training argument can be added here. See docs/MANUAL.md, section 8.
+
+# data: tomato            # dataset folder under datasets/, or a data.yaml path (or pass --data)
+# model: yolo26s.pt       # starting weights from weights/ (or pass --model)
+
+# --- Length and stopping ---
+epochs: 100
+patience: 30              # stop early after this many epochs without improvement on the val split
+
+# --- Input and memory ---
+imgsz: 640                # training image size; use the same size (or smaller) when deploying
+batch: 16                 # -1 = auto-fit to GPU memory; lower it if you get "CUDA out of memory"
+device:                   # empty = first GPU if available, else CPU. Examples: 0 | 0,1 | cpu
+workers: 4                # data-loading processes; 0 if Windows shows multiprocessing errors
+cache: false              # ram = cache decoded images in memory (fastest), disk = cache as .npy files
+
+# --- Optimizer ---
+optimizer: auto           # auto = AdamW (short runs) or MuSGD (> 10,000 iterations) with an automatic lr0
+                          # set SGD, AdamW or MuSGD to control lr0 yourself
+lr0: 0.01                 # initial learning rate (ignored when optimizer is auto)
+cos_lr: false             # cosine learning-rate schedule
+amp: true                 # mixed precision on GPU (faster, less memory)
+seed: 0
+deterministic: true
+
+# --- Augmentation ---
+# Ripeness is mostly a color judgement, so keep hue shifts small; large hsv_h can turn red into orange.
+hsv_h: 0.015              # hue shift (fraction of the color wheel)
+hsv_s: 0.7                # saturation change
+hsv_v: 0.4                # brightness change
+degrees: 0.0              # rotation (+/- degrees)
+translate: 0.1
+scale: 0.5
+fliplr: 0.5               # horizontal flip probability
+flipud: 0.0               # vertical flip probability (0.5 for top-down camera views)
+mosaic: 1.0               # combine 4 images; helps small objects
+close_mosaic: 10          # turn mosaic off for the last N epochs
+mixup: 0.0
+
+# --- Output ---
+plots: true               # save results.png, confusion matrix, PR curves, sample batches
+save_period: -1           # also save a checkpoint every N epochs (-1 = only last.pt and best.pt)
