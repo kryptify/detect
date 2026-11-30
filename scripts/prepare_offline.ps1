@@ -148,8 +148,9 @@ if ($Targets -contains "windows") {
     $pyDir = Join-Path $Root "vendor\python"
     Invoke-Checked $uv @("python", "install", $WindowsPython, "--install-dir", $pyDir, "--no-bin", "--no-registry")
     Get-ChildItem $pyDir -Filter "*.exe" -File | Remove-Item -Force   # installers from older bundle layouts
-    # uv's minor-version junction stores an absolute path that breaks when the folder is copied.
-    Get-ChildItem $pyDir -Force | Where-Object { $_.LinkType -or $_.Name -in ".temp", ".lock" } |
+    # uv's minor-version junction stores an absolute path that breaks when the folder is copied, and its
+    # .gitignore would keep the portable Python out of the repository.
+    Get-ChildItem $pyDir -Force | Where-Object { $_.LinkType -or $_.Name -in ".temp", ".lock", ".gitignore" } |
         ForEach-Object { if ($_.LinkType) { $_.Delete() } else { Remove-Item $_.FullName -Recurse -Force } }
     $portable = Get-ChildItem $pyDir -Directory -Filter "cpython-$WindowsPython.*-windows-x86_64-none" |
         Sort-Object Name -Descending | Select-Object -First 1

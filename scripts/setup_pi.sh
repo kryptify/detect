@@ -26,6 +26,22 @@ if [[ ! -d "$WHEELS" || ! -f "$LOCK" ]]; then
     exit 1
 fi
 
+# A clone made without Git LFS has small text pointers instead of the wheels and weights.
+lfs_pointers() {
+    { find "$1" -maxdepth 1 -name "$2" -size -2k -exec grep -l '^version https://git-lfs' {} + 2>/dev/null || true; }
+}
+POINTERS="$(lfs_pointers "$WHEELS" '*.whl' | wc -l)"
+if [[ "$POINTERS" -gt 0 ]]; then
+    echo "$POINTERS wheels in vendor/wheels/$TARGET are Git LFS pointers, not the real files." >&2
+    echo "Run 'sudo apt install git-lfs', then 'git lfs install && git lfs pull' in the project folder" >&2
+    echo "(needs internet once), or copy the full folder instead." >&2
+    exit 1
+fi
+WEIGHT_POINTERS="$(lfs_pointers "$ROOT/weights" '*.pt' | xargs -r -n1 basename | tr '\n' ' ')"
+if [[ -n "$WEIGHT_POINTERS" ]]; then
+    echo "WARNING: not downloaded (Git LFS pointers, unusable): $WEIGHT_POINTERS" >&2
+fi
+
 if [[ "${1:-}" == "--recreate" ]]; then rm -rf "$VENV"; fi
 if [[ -x "$VENV/bin/python" ]] && ! "$VENV/bin/python" -c "import sys" 2>/dev/null; then
     echo "Existing .venv is broken (folder moved or Python changed); recreating it"

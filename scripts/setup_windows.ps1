@@ -56,6 +56,20 @@ $lockFile = Join-Path $Root "requirements\lock\$target.txt"
 $needTag = $target.Split("-")[-1].Replace("py", "")          # e.g. 310
 $needVersion = $needTag.Substring(0, 1) + "." + $needTag.Substring(1)
 
+# A clone made without Git LFS has small text pointers instead of the wheels and weights.
+function Get-LfsPointers([string]$Dir, [string]$Filter) {
+    @(Get-ChildItem $Dir -File -Filter $Filter -ErrorAction SilentlyContinue |
+        Where-Object { $_.Length -lt 1024 -and (Get-Content $_.FullName -TotalCount 1) -like "version https://git-lfs*" })
+}
+$pointers = Get-LfsPointers $wheelDir "*.whl"
+if ($pointers) {
+    throw "$($pointers.Count) wheels in vendor\wheels\$target are Git LFS pointers, not the real files. Run 'git lfs install' and 'git lfs pull' in the project folder (needs internet once), or copy the full folder instead."
+}
+$weightPointers = Get-LfsPointers (Join-Path $Root "weights") "*.pt"
+if ($weightPointers) {
+    Write-Warning "Not downloaded (Git LFS pointers, unusable): $(($weightPointers | ForEach-Object Name) -join ', ')"
+}
+
 # --- choose Python ----------------------------------------------------------------------------
 if (-not $Python) {
     $portable = Get-ChildItem (Join-Path $Root "vendor\python") -Directory -Filter "cpython-$needVersion.*-windows-x86_64-none" -ErrorAction SilentlyContinue |

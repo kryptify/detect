@@ -11,7 +11,16 @@ be downloaded or installed, and no internet connection is ever required.
 
 ## Quick start
 
-Copy this folder to the machine, then set it up once (takes about a minute, offline):
+Get the folder onto the machine, either by copying it (USB drive, zip) or with a clone. Cloning downloads the
+whole 3.3 GB bundle and needs [Git LFS](https://git-lfs.com/) (included in Git for Windows; on the Pi run
+`sudo apt install git-lfs`):
+
+```bash
+git lfs install
+git clone https://github.com/kryptify/detect.git
+```
+
+Then set it up once (takes about a minute, offline):
 
 ```powershell
 # Windows 10/11: picks the NVIDIA (CUDA) or CPU build automatically
@@ -51,8 +60,8 @@ Try the whole pipeline without your own data: `.\detect dataset demo`, then
 | `requirements/` | dependency inputs and exact lock files per platform |
 | `scripts/` | setup scripts (offline) and the bundle rebuild script (maintainers, online) |
 
-The large bundled files (`vendor/`, `weights/*.pt`) are not stored in git. Distribute the project by copying
-the folder (or a zip of it), not by cloning the repository.
+The whole bundle is in the repository: wheels and weights are stored with Git LFS, the portable Python as
+normal files. Only `.venv`, `runs/` and your datasets are not.
 
 ## License
 

@@ -1,7 +1,7 @@
 # vendor
 
 The offline bundle. Everything the project needs at run time is here; nothing is downloaded. It is
-(re)built by `scripts/prepare_offline.ps1` and is not stored in git.
+(re)built by `scripts/prepare_offline.ps1` and committed to the repository (wheels via Git LFS).
 
 - `wheels/<target>/` — every Python package for that platform, installed with `pip --no-index`:
   - `win-cu130-py310` — Windows with an NVIDIA GPU

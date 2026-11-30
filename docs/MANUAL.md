@@ -128,7 +128,35 @@ What you can leave out when copying:
 | `vendor/wheels/win-cpu-*` | Windows PC with an NVIDIA GPU |
 | unused `weights/yolo26*.pt` | to save space; keep the sizes you train with |
 
-Copy the folder as it is. Do not use a git clone: the large bundled files are not stored in git.
+**Cloning instead of copying.** The repository contains the complete bundle (wheels and weights are stored
+with Git LFS), so a clone is just as complete as a copy. The clone itself needs internet once; after that
+everything is offline. Git LFS must be installed before cloning, otherwise the large files arrive as small
+text pointers and the setup script stops with a message telling you to run `git lfs pull`.
+
+```bash
+git lfs install                                        # once per machine; Pi: sudo apt install git-lfs first
+git clone https://github.com/kryptify/detect.git
+```
+
+A full clone downloads about 3.3 GB. To download only what one machine needs, skip the large files during
+the clone and fetch a subset:
+
+```bash
+# Raspberry Pi OS Trixie, only the n and s weights (about 0.35 GB)
+GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/kryptify/detect.git
+cd detect
+git lfs pull --include "vendor/wheels/pi-aarch64-py313/*,weights/yolo26n.pt,weights/yolo26s.pt"
+```
+
+```powershell
+# Windows PC without an NVIDIA GPU
+$env:GIT_LFS_SKIP_SMUDGE = "1"; git clone https://github.com/kryptify/detect.git; $env:GIT_LFS_SKIP_SMUDGE = $null
+cd detect
+git lfs pull --include "vendor/wheels/win-cpu-py310/*,weights/*"
+```
+
+Files you skipped stay as small pointer files. Setup stops if the bundle it uses is incomplete and warns
+about weights that were not downloaded. Fetch more later with another `git lfs pull --include ...`.
 
 ## 5. Set up on a Windows PC
 
@@ -677,7 +705,8 @@ Python 3.10 reached end of life in October 2026. To move Windows to Python 3.12,
 | Problem | Fix |
 |---|---|
 | `Model 'xyz' not found ... cannot be downloaded` | Use a bundled name (`yolo26n.pt` ...), a run folder, or a file path |
-| `No Windows bundle` / `No bundled Python` | The folder was copied incompletely (or cloned from git). Copy the whole folder again |
+| `No Windows bundle` / `No bundled Python` | The folder was copied incompletely. Copy the whole folder again |
+| `... files are Git LFS pointers` | The repository was cloned without Git LFS. Run `git lfs install` and `git lfs pull` (needs internet once) |
 | Pi: `No bundle for Python X` | Use Raspberry Pi OS Trixie (3.13) or Bookworm (3.11), or add the version to the bundle (section 16) |
 | `device` shows CPU on a GPU PC | Install/update the NVIDIA driver (580+), then run `setup_windows.ps1` again. GTX 10-series and older need a `cu126` bundle (section 16) |
 | `CUDA out of memory` | Lower `--batch` (8, 4) or `--imgsz`, or use `--batch -1` |
