@@ -55,6 +55,16 @@ def write_settings() -> None:
     file.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
+def is_lfs_pointer(path: Path) -> bool:
+    """True for a Git LFS pointer file left by a clone that did not download that file."""
+    try:
+        if not path.is_file() or path.stat().st_size > 1024:
+            return False
+        return path.read_bytes().startswith(b"version https://git-lfs")
+    except OSError:
+        return False
+
+
 def resolve_model(name: str | os.PathLike) -> str:
     """Return a usable model path, looking in the project weights folder and in training run folders.
 
@@ -70,12 +80,17 @@ def resolve_model(name: str | os.PathLike) -> str:
     for c in candidates:
         if c.is_dir() and (c / "weights" / "best.pt").is_file():
             return str(c / "weights" / "best.pt")
+        if is_lfs_pointer(c):
+            raise SystemExit(
+                f"{c} was not downloaded (it is a Git LFS pointer). Run once with internet:\n"
+                f'  git lfs pull --include "{c.relative_to(ROOT).as_posix() if c.is_relative_to(ROOT) else c}"'
+            )
         if c.exists():
             return str(c)
     if p.suffix in {".yaml", ".yml"}:
         return str(p)  # built-in architecture config shipped inside the ultralytics package, e.g. yolo26n.yaml
 
-    available = sorted(f.name for f in WEIGHTS_DIR.glob("*.pt"))
+    available = sorted(f.name for f in WEIGHTS_DIR.glob("*.pt") if not is_lfs_pointer(f))
     raise SystemExit(
         f"Model '{name}' not found. This project works offline, so it cannot be downloaded.\n"
         f"Bundled weights in {WEIGHTS_DIR}: {', '.join(available) or 'none'}\n"

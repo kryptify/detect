@@ -174,7 +174,9 @@ def cmd_check(a, extra) -> int:
 
     rows.append(("offline", f"YOLO_OFFLINE={os.environ.get('YOLO_OFFLINE')} YOLO_AUTOINSTALL={os.environ.get('YOLO_AUTOINSTALL')}"))
     weights = sorted(env.WEIGHTS_DIR.glob("*.pt"))
-    rows.append(("weights", ", ".join(f"{w.name} ({w.stat().st_size / 1e6:.0f} MB)" for w in weights) or "none"))
+    rows.append(("weights", ", ".join(
+        f"{w.name} ({'not downloaded' if env.is_lfs_pointer(w) else f'{w.stat().st_size / 1e6:.0f} MB'})" for w in weights
+    ) or "none"))
     fonts = [f for f in ("Arial.ttf", "Arial.Unicode.ttf") if (env.CONFIG_DIR / f).is_file()]
     rows.append(("fonts", ", ".join(fonts) or "missing (labels on images may fail to draw)"))
 
