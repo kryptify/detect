@@ -8,5 +8,6 @@
 *.whl filter=lfs diff=lfs merge=lfs -text
 *.pt  filter=lfs diff=lfs merge=lfs -text
 
-# Portable Python: keep every file byte-for-byte
-vendor/python/** -text
+# Portable Python: keep every file byte-for-byte, and outside LFS so partial LFS pulls cannot break venv
+# creation (its bundled pip/setuptools wheels are needed by "python -m venv")
+vendor/python/** -text -filter -diff -merge
