@@ -8,8 +8,8 @@ weights/*_ncnn_model/
 weights/*_openvino_model/
 
 # Virtual environments
-.venv/
-venv/
+/.venv/
+/venv/
 
 # Training / inference outputs
 runs/
