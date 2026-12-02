@@ -3,6 +3,7 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.ttf binary
+*.pdf binary
 
 # Large binaries of the offline bundle
 *.whl filter=lfs diff=lfs merge=lfs -text

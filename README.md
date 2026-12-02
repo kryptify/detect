@@ -59,6 +59,7 @@ Try the whole pipeline without your own data: `.\detect dataset demo`, then
 | `vendor/` | portable Python, offline wheels, fonts (bundled) |
 | `requirements/` | dependency inputs and exact lock files per platform |
 | `scripts/` | setup scripts (offline) and the bundle rebuild script (maintainers, online) |
+| `docs/` | the manual, and YOLO26 papers as PDFs in `docs/papers/` |
 
 The whole bundle is in the repository: wheels and weights are stored with Git LFS, the portable Python as
 normal files. Only `.venv`, `runs/` and your datasets are not.

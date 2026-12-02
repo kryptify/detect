@@ -22,6 +22,7 @@ Contents
 16. [Rebuilding the bundle (maintainers only)](#16-rebuilding-the-bundle-maintainers-only)
 17. [Troubleshooting](#17-troubleshooting)
 18. [Command reference](#18-command-reference)
+19. [Further reading](#19-further-reading)
 
 Commands are shown for Windows as `.\detect ...` (works in PowerShell and cmd). On the Raspberry Pi
 use `./detect.sh ...` with the same arguments, and `/` instead of `\` in paths.
@@ -112,6 +113,10 @@ detect/
 `.venv` is created by the setup script on each machine. It is tied to that machine and folder location;
 if you move or copy the folder, run the setup script again (it notices and rebuilds `.venv` by itself).
 
+Everything above except `.venv/`, `runs/`, your datasets and `vendor/Ultralytics/settings.json` (rewritten
+on every run with this folder's paths) is stored in the git repository. Wheels and `.pt` weights are stored
+with Git LFS; the portable Python is stored as normal files so that it is always complete.
+
 ## 4. Copy the project to a machine
 
 The folder is the complete, ready-to-use package. Copy it with a USB drive, network share or zip file. No
@@ -138,11 +143,13 @@ git lfs install                                        # once per machine; Pi: s
 git clone https://github.com/kryptify/detect.git
 ```
 
-A full clone downloads about 3.3 GB. To download only what one machine needs, skip the large files during
-the clone and fetch a subset:
+A full clone downloads about 3.3 GB. GitHub's free plan includes a limited monthly Git LFS download
+allowance (shown under GitHub **Settings → Billing**), so prefer copying the folder when setting up many
+machines. To download only what one machine needs, skip the large files during the clone and fetch a
+subset:
 
 ```bash
-# Raspberry Pi OS Trixie, only the n and s weights (about 0.35 GB)
+# Raspberry Pi OS Trixie, only the n and s weights (about 0.4 GB)
 GIT_LFS_SKIP_SMUDGE=1 git clone https://github.com/kryptify/detect.git
 cd detect
 git lfs pull --include "vendor/wheels/pi-aarch64-py313/*,weights/yolo26n.pt,weights/yolo26s.pt"
@@ -156,7 +163,12 @@ git lfs pull --include "vendor/wheels/win-cpu-py310/*,weights/*"
 ```
 
 Files you skipped stay as small pointer files. Setup stops if the bundle it uses is incomplete and warns
-about weights that were not downloaded. Fetch more later with another `git lfs pull --include ...`.
+about weights that were not downloaded; `detect check` lists them as `not downloaded`, and using one stops
+with the exact `git lfs pull` command to fetch it. Fetch more later (with internet) with another
+`git lfs pull --include ...`, or `git lfs pull` for everything.
+
+To update an existing clone to a newer version of the project, run `git pull` (online), then the setup
+script again.
 
 ## 5. Set up on a Windows PC
 
@@ -193,7 +205,7 @@ run the setup script again; it switches to the CUDA bundle.
 
 1. Install **64-bit** Raspberry Pi OS, Trixie or Bookworm (Desktop recommended; see Troubleshooting for
    Lite).
-2. Copy the project folder to the Pi, for example to `~/detect`.
+2. Copy the project folder to the Pi, for example to `~/detect`, or clone it there (section 4).
 3. Run:
 
    ```bash
@@ -680,7 +692,7 @@ powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
 It downloads the portable Python, resolves exact versions into `requirements\lock\`, downloads all wheels
 into `vendor\wheels\`, the weights and fonts, removes wheels that are no longer locked, and finally rebuilds
 `.venv` on that PC from the bundle to prove it installs offline. Files that already exist are skipped. Then
-copy the updated folder to the machines and run their setup script again.
+publish the update (below) or copy the updated folder to the machines, and run their setup script again.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -698,7 +710,28 @@ packages to the `.in` files and re-run the script.
 
 Python 3.10 reached end of life in October 2026. To move Windows to Python 3.12, run the script with
 `-WindowsPython 3.12`; it bundles portable Python 3.12 and builds `win-*-py312` wheels. Delete the old
-`vendor\wheels\win-*-py310` folders and `vendor\python\cpython-3.10.*` afterwards.
+`vendor\wheels\win-*-py310` folders, `vendor\python\cpython-3.10.*` and
+`requirements\lock\win-*-py310.txt` afterwards.
+
+**Publishing a rebuilt bundle to git.** Git LFS must be installed (`git lfs install`). `.gitattributes`
+already routes `*.whl` and `*.pt` to LFS and keeps `vendor/python/` as normal files, so the usual commands
+work:
+
+```powershell
+git add -A
+git status --short          # check: new wheels (A), removed old ones (D), lock files (M)
+git commit -m "Update bundle: ..."
+git push
+```
+
+- `git lfs ls-files` lists what is stored in LFS. A wheel or weight file that is **not** in that list would
+  be pushed as a normal file, and GitHub rejects normal files over 100 MB.
+- GitHub limits a single LFS file to 2 GB. The CUDA PyTorch wheel is 1.9 GB; a future version that is larger
+  cannot be pushed to GitHub (keep that bundle out of git and copy it separately).
+- Old wheels stay in the repository history and keep using LFS storage after they are replaced. A full
+  rebuild adds up to about 3 GB each time.
+- Pushing a few GB takes a while (the first push took about an hour on a 6 Mbit/s upload). The LFS upload
+  can be resumed: if the push fails, run `git push` again and finished files are skipped.
 
 ## 17. Troubleshooting
 
@@ -707,6 +740,10 @@ Python 3.10 reached end of life in October 2026. To move Windows to Python 3.12,
 | `Model 'xyz' not found ... cannot be downloaded` | Use a bundled name (`yolo26n.pt` ...), a run folder, or a file path |
 | `No Windows bundle` / `No bundled Python` | The folder was copied incompletely. Copy the whole folder again |
 | `... files are Git LFS pointers` | The repository was cloned without Git LFS. Run `git lfs install` and `git lfs pull` (needs internet once) |
+| `weights\yolo26x.pt was not downloaded (it is a Git LFS pointer)` | Partial clone: run the `git lfs pull --include ...` command shown, or use a downloaded model |
+| `git clone` stops with an LFS download or quota error | GitHub's monthly LFS allowance is used up: wait for the next month, raise the limit under GitHub **Settings → Billing**, or copy the folder instead |
+| `git add`: `unable to write file .git/objects/...: Invalid argument` or LFS `Unable to move ...` | Antivirus is scanning the files git is writing. Run `git add` again (finished files are kept), add the files one folder at a time, or exclude the project folder from real-time scanning |
+| `git push`: `RPC failed; HTTP 408` | The upload timed out. Run `git -c http.postBuffer=1048576000 push`; LFS files that were already uploaded are skipped |
 | Pi: `No bundle for Python X` | Use Raspberry Pi OS Trixie (3.13) or Bookworm (3.11), or add the version to the bundle (section 16) |
 | `device` shows CPU on a GPU PC | Install/update the NVIDIA driver (580+), then run `setup_windows.ps1` again. GTX 10-series and older need a `cu126` bundle (section 16) |
 | `CUDA out of memory` | Lower `--batch` (8, 4) or `--imgsz`, or use `--batch -1` |
@@ -743,3 +780,18 @@ detect export  --model MODEL [--format ncnn] [--imgsz N] [--half] [--int8] [--ba
 
 `DATA` = dataset name under `datasets/` or a `data.yaml` path. `MODEL` = run folder, `.pt` file, bundled
 weight name, or exported model. Run any command with `-h` for help.
+
+## 19. Further reading
+
+`docs/papers/` contains YOLO26 papers as PDFs, so they are available offline (all CC BY 4.0; sources and
+attribution in [docs/papers/README.md](papers/README.md)):
+
+| Paper | Useful for |
+|---|---|
+| `ultralytics-yolo26-official-paper.pdf` | the official description of YOLO26 by Ultralytics: why it needs no NMS, MuSGD (`optimizer=auto`, section 9), ProgLoss and STAL (small objects) |
+| `yolo26-architecture-overview.pdf` | the network structure layer by layer, if you want to modify a model YAML |
+| `yolo26-architectural-enhancements-benchmarking.pdf` | export formats and INT8/FP16 quantization (section 12) |
+| `yolo26-edge-deployment-raspberry-pi5-aquaculture.pdf` | Raspberry Pi 5 speeds per model size, and dataset size vs accuracy (section 8) |
+| `yolo26-cuh-tomato-ripeness-greenhouse-frontiers.pdf` | a tomato ripeness detector built on YOLO26n: classes, dataset size and results to compare with |
+
+Online documentation (needs internet): [docs.ultralytics.com](https://docs.ultralytics.com/models/yolo26/).
