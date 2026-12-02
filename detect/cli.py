@@ -88,6 +88,13 @@ def _run_name(model_path: str) -> str:
     return p.stem.replace("_ncnn_model", "").replace("_openvino_model", "")
 
 
+class _ClassNames(argparse.Action):
+    """--classes tomato pepper, or --classes tomato,pepper"""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, [n.strip() for v in values for n in v.split(",") if n.strip()] or None)
+
+
 def _class_ids(model, classes: list[str] | None) -> list[int] | None:
     """Accept class names or ids, e.g. --classes tomato 1."""
     if not classes:
@@ -177,6 +184,10 @@ def cmd_check(a, extra) -> int:
     rows.append(("weights", ", ".join(
         f"{w.name} ({'not downloaded' if env.is_lfs_pointer(w) else f'{w.stat().st_size / 1e6:.0f} MB'})" for w in weights
     ) or "none"))
+    label_dist = sorted((env.ROOT / ".venv-label").glob("Lib/site-packages/x_anylabeling_cvhub-*.dist-info"))
+    rows.append(("labeler", f"X-AnyLabeling {label_dist[-1].name.removesuffix('.dist-info').split('-')[1]} (.venv-label)"
+                 if label_dist
+                 else "not installed (Windows: run setup_windows.ps1)"))
     fonts = [f for f in ("Arial.ttf", "Arial.Unicode.ttf") if (env.CONFIG_DIR / f).is_file()]
     rows.append(("fonts", ", ".join(fonts) or "missing (labels on images may fail to draw)"))
 
@@ -214,6 +225,57 @@ def cmd_dataset_split(a, extra) -> int:
     file = split_dataset(Path(a.source), a.name, a.classes, a.val, a.test, a.seed, a.move, a.overwrite)
     print()
     return 0 if check_dataset(file) else 1
+
+
+def cmd_label(a, extra) -> int:
+    from . import labeling
+
+    folder = Path(a.folder).resolve()
+    if not folder.is_dir():
+        raise SystemExit(f"Folder not found: {folder}")
+    if not a.convert_only:
+        labeling.labeler_exe()  # fail early, before slow pre-labeling, if the app is missing
+
+    model = model_path = None
+    if a.model and not a.convert_only:
+        from ultralytics import YOLO
+
+        model_path = env.resolve_model(a.model)
+        model = YOLO(model_path, task="detect")
+    model_names = [str(v) for _, v in sorted(model.names.items())] if model else None
+    names = labeling.resolve_classes(folder, a.classes, model_names)
+    print(f"Classes: {names}  ({_rel(folder / 'classes.txt')})")
+
+    if not a.convert_only:
+        shown = labeling.txt_to_json(folder, names)
+        if shown:
+            print(f"Opened {shown} existing YOLO label files for editing.")
+        if model:
+            n = labeling.prelabel(folder, names, model, _rel(model_path), a.conf, a.imgsz, a.device, a.overwrite)
+            if n:
+                print(f"Pre-labeled {n} images. Check every box: fix, delete or add, then go to the next image.")
+            if not a.no_assist and model_path.endswith(".pt"):
+                cfg = labeling.write_assist_config(model_path, model, names)
+                if labeling.register_assist_model(cfg):
+                    print(f"In-app AI assist: press Ctrl+A and pick '{labeling.model_display_name(model_path)}' "
+                          "in the model list; then I labels the current image, Ctrl+B all images.")
+                else:
+                    print(f"In-app AI assist: press Ctrl+A, choose 'Load Custom Model', select {_rel(cfg)}")
+        print("Opening X-AnyLabeling. Labels are saved automatically; close the window when you are done.")
+        code = labeling.run_app(folder)
+        if code:
+            print(f"X-AnyLabeling exited with code {code}.")
+
+    s = labeling.json_to_txt(folder, names)
+    print(f"\nYOLO labels: {s['labeled']} of {s['images']} images, {s['boxes']} boxes "
+          f"({s['empty']} images with no objects).")
+    if s["unknown"]:
+        print(f"WARNING: ignored boxes with labels not in classes.txt: {s['unknown']}")
+    if s["unlabeled"]:
+        print(f"Not opened in the labeler yet: {s['unlabeled']} images. `dataset split` would treat them as "
+              "background images with no objects, so label them or move them out of the folder first.")
+    print(f"Next: {_launcher()} dataset split {_rel(folder)} --name <dataset>")
+    return 0
 
 
 def cmd_dataset_check(a, extra) -> int:
@@ -381,7 +443,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = ds.add_parser("split", help="build datasets/<name> from a folder of labeled images")
     s.add_argument("source", help="folder with images and YOLO .txt labels (side by side, or images/ + labels/)")
     s.add_argument("--name", required=True, help="dataset name (folder under datasets/)")
-    s.add_argument("--classes", nargs="+", help="class names in id order (default: read classes.txt)")
+    s.add_argument("--classes", nargs="+", action=_ClassNames,
+                   help="class names in id order (default: read classes.txt)")
     s.add_argument("--val", type=float, default=0.2, help="fraction for validation (default 0.2)")
     s.add_argument("--test", type=float, default=0.0, help="fraction for a held-out test set (default 0)")
     s.add_argument("--seed", type=int, default=0, help="shuffle seed")
@@ -392,6 +455,20 @@ def build_parser() -> argparse.ArgumentParser:
     s = ds.add_parser("check", help="validate a dataset's folders and label files")
     s.add_argument("data", help="data.yaml path or dataset name")
     s.set_defaults(func=cmd_dataset_check, overrides=False)
+
+    s = sub.add_parser("label", help="label images with X-AnyLabeling (offline), optionally pre-labeled by a model")
+    s.add_argument("folder", help="folder of images to label; labels are saved next to the images")
+    s.add_argument("--classes", nargs="+", action=_ClassNames,
+                   help="class names in id order (default: the folder's classes.txt)")
+    s.add_argument("--model", help="pre-label unlabeled images with this model (run folder, .pt, bundled name)")
+    s.add_argument("--conf", type=float, default=0.25, help="minimum confidence for pre-labels (default 0.25)")
+    s.add_argument("--imgsz", type=int, help="pre-labeling image size (default: the model's training size)")
+    s.add_argument("--device", help="pre-labeling device (default: GPU if available)")
+    s.add_argument("--overwrite", action="store_true", help="pre-label images that already have labels too")
+    s.add_argument("--no-assist", action="store_true", help="do not prepare the model for the in-app AI assist")
+    s.add_argument("--convert-only", action="store_true",
+                   help="do not open the app; only convert the app's .json files to YOLO .txt labels")
+    s.set_defaults(func=cmd_label, overrides=False)
 
     s = sub.add_parser("train", help="train a model on your dataset")
     s.add_argument("--data", help="data.yaml path or dataset name under datasets/")
@@ -429,7 +506,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--imgsz", type=int)
     s.add_argument("--device")
     s.add_argument("--max-det", type=int, dest="max_det")
-    s.add_argument("--classes", nargs="+", help="only these classes (names or ids)")
+    s.add_argument("--classes", nargs="+", action=_ClassNames, help="only these classes (names or ids)")
     s.add_argument("--show", action="store_true", help="display results in a window")
     s.add_argument("--no-save", action="store_true", help="do not save annotated images/videos")
     s.add_argument("--save-txt", action="store_true", help="save YOLO-format .txt results")

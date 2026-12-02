@@ -55,9 +55,10 @@ Bundled targets:
 | `win-cpu-py310` | Windows 10/11 x64 without an NVIDIA GPU | CPU | 0.3 GB |
 | `pi-aarch64-py313` | Raspberry Pi 5 (or 4), Raspberry Pi OS Trixie (Python 3.13) | CPU | 0.3 GB |
 | `pi-aarch64-py311` | Raspberry Pi 5 (or 4), Raspberry Pi OS Bookworm (Python 3.11) | CPU | 0.3 GB |
+| `win-label-py312` | Windows: the labeling app X-AnyLabeling (section 8.3) | — | 0.4 GB |
 
-Plus `vendor/python/` (portable Python 3.10 for Windows, 57 MB) and the five pretrained weights (0.23 GB).
-The whole bundle is about 3.3 GB.
+Plus `vendor/python/` (portable Python 3.10 for Windows, and 3.12 for the labeling app, 57 MB each) and the
+five pretrained weights (0.23 GB). The whole bundle is about 3.7 GB.
 
 ## 2. Requirements
 
@@ -70,8 +71,8 @@ The whole bundle is about 3.3 GB.
   newer** installed. The driver is the one thing that is not bundled, because it depends on the GPU model; it
   usually comes with the PC or Windows Update. Without a working driver, setup still works and uses the CPU.
   Older GPUs (GTX 10-series) need a `cu126` bundle (section 16).
-- Disk: about 3.3 GB for the project (1.3 GB without the CUDA bundle), plus `.venv` after setup (1.1 GB
-  CPU, about 3.5 GB CUDA), plus your datasets and runs.
+- Disk: about 3.7 GB for the project (1.7 GB without the CUDA bundle), plus `.venv` after setup (1.1 GB
+  CPU, about 3.5 GB CUDA) and `.venv-label` for the labeling app (1.2 GB), plus your datasets and runs.
 
 **Raspberry Pi**
 
@@ -98,6 +99,7 @@ detect/
 │   └── predict/<name>/         annotated images and videos
 ├── requirements/
 │   ├── common.in, export.in    what to install (edit these to add packages)
+│   ├── label.in                the labeling app (X-AnyLabeling)
 │   └── lock/<target>.txt       exact resolved versions per platform
 ├── scripts/
 │   ├── setup_windows.ps1       create .venv on Windows (offline)
@@ -105,16 +107,21 @@ detect/
 │   └── prepare_offline.ps1     maintainers only, needs internet: rebuild/update the bundle
 ├── vendor/
 │   ├── python/cpython-3.10.*/  portable Python for Windows
+│   ├── python/cpython-3.12.*/  portable Python for the labeling app
 │   ├── wheels/<target>/        all Python packages as wheel files
 │   └── Ultralytics/            fonts + Ultralytics settings.json
-└── .venv/                      the Python environment (created by setup, one per machine)
+├── .venv/                      the Python environment (created by setup, one per machine)
+├── .venv-label/                Windows: the labeling app's environment (created by setup)
+└── .labeler/                   Windows: the labeling app's settings
 ```
 
-`.venv` is created by the setup script on each machine. It is tied to that machine and folder location;
-if you move or copy the folder, run the setup script again (it notices and rebuilds `.venv` by itself).
+`.venv` and `.venv-label` are created by the setup script on each machine. They are tied to that machine
+and folder location; if you move or copy the folder, run the setup script again (it notices and rebuilds
+them by itself).
 
-Everything above except `.venv/`, `runs/`, your datasets and `vendor/Ultralytics/settings.json` (rewritten
-on every run with this folder's paths) is stored in the git repository. Wheels and `.pt` weights are stored
+Everything above except `.venv/`, `.venv-label/`, `.labeler/`, `runs/`, your datasets and
+`vendor/Ultralytics/settings.json` (rewritten on every run with this folder's paths) is stored in the git
+repository. Wheels and `.pt` weights are stored
 with Git LFS; the portable Python is stored as normal files so that it is always complete.
 
 ## 4. Copy the project to a machine
@@ -126,11 +133,12 @@ What you can leave out when copying:
 
 | Leave out | When |
 |---|---|
-| `.venv/`, `.prep/`, `runs/` | always (created on demand, machine-specific, or old results) |
+| `.venv/`, `.venv-label/`, `.labeler/`, `.prep/`, `runs/` | always (created on demand, machine-specific, or old results) |
 | `vendor/wheels/pi-*` | copying to a Windows PC |
 | `vendor/wheels/win-*`, `vendor/python/` | copying to a Raspberry Pi |
 | `vendor/wheels/win-cu130-*` | Windows PC without an NVIDIA GPU (saves 2 GB) |
 | `vendor/wheels/win-cpu-*` | Windows PC with an NVIDIA GPU |
+| `vendor/wheels/win-label-*`, `vendor/python/cpython-3.12.*` | Windows PC where nobody labels images (saves 0.4 GB) |
 | unused `weights/yolo26*.pt` | to save space; keep the sizes you train with |
 
 **Cloning instead of copying.** The repository contains the complete bundle (wheels and weights are stored
@@ -143,7 +151,7 @@ git lfs install                                        # once per machine; Pi: s
 git clone https://github.com/kryptify/detect.git
 ```
 
-A full clone downloads about 3.3 GB. GitHub's free plan includes a limited monthly Git LFS download
+A full clone downloads about 3.7 GB. GitHub's free plan includes a limited monthly Git LFS download
 allowance (shown under GitHub **Settings → Billing**), so prefer copying the folder when setting up many
 machines. To download only what one machine needs, skip the large files during the clone and fetch a
 subset:
@@ -156,14 +164,14 @@ git lfs pull --include "vendor/wheels/pi-aarch64-py313/*,weights/yolo26n.pt,weig
 ```
 
 ```powershell
-# Windows PC without an NVIDIA GPU
+# Windows PC without an NVIDIA GPU, with the labeling app (about 1.1 GB)
 $env:GIT_LFS_SKIP_SMUDGE = "1"; git clone https://github.com/kryptify/detect.git; $env:GIT_LFS_SKIP_SMUDGE = $null
 cd detect
-git lfs pull --include "vendor/wheels/win-cpu-py310/*,weights/*"
+git lfs pull --include "vendor/wheels/win-cpu-py310/*,vendor/wheels/win-label-py312/*,weights/*"
 ```
 
-Files you skipped stay as small pointer files. Setup stops if the bundle it uses is incomplete and warns
-about weights that were not downloaded; `detect check` lists them as `not downloaded`, and using one stops
+Files you skipped stay as small pointer files. Setup stops if the bundle it uses is incomplete, and warns
+about weights and the labeling app if they were not downloaded; `detect check` lists them as `not downloaded`, and using one stops
 with the exact `git lfs pull` command to fetch it. Fetch more later (with internet) with another
 `git lfs pull --include ...`, or `git lfs pull` for everything.
 
@@ -184,7 +192,12 @@ The script, with no network access:
    `win-cpu-*`.
 2. Uses the bundled portable Python from `vendor\python\` (nothing is installed in Windows).
 3. Creates `.venv` and installs every package from `vendor\wheels\<bundle>` with `--no-index`.
-4. Runs `.\detect check`.
+4. Creates `.venv-label` with the labeling app X-AnyLabeling from `vendor\wheels\win-label-*` and the
+   bundled Python 3.12 (section 8.3). It has its own environment because it needs a newer Python and
+   different package versions than training.
+5. Runs `.\detect check`.
+
+The first run takes a few minutes; later runs only check the environments and take seconds.
 
 Options:
 
@@ -192,7 +205,8 @@ Options:
 |---|---|
 | `-Device cpu` | use the CPU bundle even if an NVIDIA GPU is present |
 | `-Device cuda` | use the CUDA bundle even if no NVIDIA GPU was detected |
-| `-Recreate` | delete and rebuild `.venv` |
+| `-Recreate` | delete and rebuild `.venv` and `.venv-label` |
+| `-NoLabeler` | do not set up the labeling app |
 | `-Python C:\path\python.exe` | use another Python 3.10 instead of the bundled one |
 
 Running the script again is safe. It rebuilds `.venv` automatically when the bundle changes (for example
@@ -241,6 +255,7 @@ pnnx         20260526
 lap          0.5.14
 offline      YOLO_OFFLINE=true YOLO_AUTOINSTALL=false
 weights      yolo26l.pt (53 MB), yolo26m.pt (44 MB), yolo26n.pt (6 MB), yolo26s.pt (20 MB), yolo26x.pt (119 MB)
+labeler      X-AnyLabeling 4.3.4 (.venv-label)
 fonts        Arial.ttf, Arial.Unicode.ttf
 
 Smoke test: yolo26n.pt on bus.jpg -> {'bus': 1, 'person': 4} in 7.1s
@@ -291,11 +306,69 @@ neither can the model. Add a class only if you need it in the output.
 Draw one box around every visible object of every class, in every image. Unlabeled objects teach the model
 that they are background. Boxes should fit tightly around the visible part.
 
-Labeling tools that export the YOLO format and work offline:
+The project includes the labeling app **X-AnyLabeling** (Windows only, installed offline by
+`setup_windows.ps1` into its own environment `.venv-label`). Put the images in a folder and run:
+
+```powershell
+.\detect label D:\labeled\tomato --classes tomato_ripe tomato_unripe pepper_ripe pepper_unripe
+```
+
+This writes `classes.txt` into the folder, opens the app on the folder and allows only those class names.
+Every image gets its labels saved automatically next to it as a `.json` file. When you close the window,
+`detect label` converts them to YOLO `.txt` files (section 8.4), prints a summary and the next command
+(section 8.5). Run the same command again to continue later: existing labels (`.json` or YOLO `.txt`) are
+opened for editing, and `--classes` can be left out once `classes.txt` exists. To change the classes of a
+folder that is already labeled, edit `classes.txt` by hand and only add new classes at the end; `detect
+label` refuses a different `--classes` list because it would change the meaning of existing class ids.
+
+Keys in X-AnyLabeling:
+
+| Key | Action |
+|---|---|
+| `R` | draw a rectangle (click two corners) |
+| `D` / `A` | next / previous image |
+| `Delete` | delete the selected box |
+| `Ctrl+E` | change the class of the selected box |
+| `Ctrl+D` | duplicate the selected box |
+| `Ctrl+Z` | undo |
+| `Ctrl+F` | fit the image to the window |
+| `Ctrl+A` | open the AI assist panel (see below) |
+
+**Pre-labeling with a model.** Once you have any trained model, let it draw the boxes and only correct
+them. This is much faster than drawing every box:
+
+```powershell
+.\detect label D:\labeled\tomato --model runs\train\tomato-yolo26n
+```
+
+Before the app opens, the model labels every image that has no labels yet; boxes for classes that are not
+in `classes.txt` are dropped. Pre-labeled boxes show their confidence score. **Check every image**: move
+or resize wrong boxes, delete false ones and add missed ones. A model trained on your first 100–200
+labeled images is a good pre-labeler for the next batch; retrain with the larger set and repeat. The
+bundled pretrained weights (`--model yolo26n`) know the 80 COCO classes (person, car, dog, apple,
+orange, ...) and help only if your classes have those names.
+
+The model is also added to the app's **AI assist** (the export to ONNX takes a few seconds the first time):
+press `Ctrl+A`, pick the model name (for example `tomato-yolo26n`) in the model list, then press `I` to
+label the current image or `Ctrl+B` for all images. It only proposes classes from `classes.txt`.
+
+| Option | Meaning |
+|---|---|
+| `--classes a b c` | class names in id order (also `a,b,c`). Default: the folder's `classes.txt`, else the model's classes |
+| `--model MODEL` | pre-label with a run folder, `.pt` file or bundled weight name |
+| `--conf 0.25` | minimum confidence for pre-labels |
+| `--imgsz N`, `--device D` | inference size and device for pre-labeling |
+| `--overwrite` | pre-label all images again, replacing their labels |
+| `--no-assist` | do not export the model for the in-app AI assist |
+| `--convert-only` | do not open the app, only convert the `.json` labels to YOLO `.txt` |
+
+Images you never open in the app get no label file, and `dataset split` treats them as background images
+with no objects. The summary lists how many there are; label them or move them out of the folder first.
+
+Other offline labeling tools work too (on the Raspberry Pi or Linux, for example):
 
 | Tool | Notes |
 |---|---|
-| **X-AnyLabeling** | desktop app (Windows/Linux), standalone .exe available, can pre-label with a YOLO model |
 | **Label Studio** | runs locally in a browser (`pip install label-studio` on a machine with internet first) |
 | **CVAT** | self-hosted with Docker, good for teams |
 
@@ -677,7 +750,14 @@ licensed under **AGPL-3.0**:
 - If you distribute software or a device that contains it, or offer it as a network service, you must
   release your complete source code under AGPL-3.0, or buy an **Ultralytics Enterprise License**.
 
-The rest of this project's dependencies use permissive licenses (BSD, MIT, Apache 2.0).
+The rest of this project's training and inference dependencies use permissive licenses (BSD, MIT, Apache
+2.0).
+
+The labeling app X-AnyLabeling and its GUI library PyQt6 are licensed under **GPL-3.0**. It runs as a
+separate program in its own environment and only reads and writes label files, so it does not change the
+license of your models or of `detect`. If you redistribute the project folder, `vendor/wheels/win-label-*`
+contains GPL-3.0 software: pass its license on (it is inside the wheels) and offer its source code
+(available from PyPI and GitHub), or leave the labeling bundle out (section 4).
 
 ## 16. Rebuilding the bundle (maintainers only)
 
@@ -696,15 +776,17 @@ publish the update (below) or copy the updated folder to the machines, and run t
 
 | Option | Default | Meaning |
 |---|---|---|
-| `-Targets windows,pi` | both | which bundles to build |
+| `-Targets windows,pi,labeler` | all three | which bundles to build (`labeler` = X-AnyLabeling) |
 | `-WindowsBuilds cu130,cpu` | `cu130,cpu` | PyTorch builds for Windows. Add `cu126` for older NVIDIA GPUs (GTX 10-series) or older drivers |
 | `-WindowsPython 3.10` | `3.10` | portable Python version for Windows (3.10–3.13) |
 | `-PiPython 3.13,3.11` | `3.13,3.11` | Python versions for Raspberry Pi bundles |
+| `-LabelerPython 3.12` | `3.12` | portable Python version for the labeling app (3.11–3.13) |
 | `-Weights yolo26n,yolo26s` | all five | pretrained weights to include |
 | `-Python <path>` | `python` | any Python on the online PC, only used to run the download tools |
 | `-NoVenv` | off | skip rebuilding `.venv` on the online PC |
 
-Versions are pinned in `requirements\common.in`, `requirements\export.in` (Windows-only export tools) and at
+Versions are pinned in `requirements\common.in`, `requirements\export.in` (Windows-only export tools),
+`requirements\label.in` (the labeling app; `detect/labeling.py` is tested with that version) and at
 the top of `scripts\prepare_offline.ps1` (`$TorchVersion`, `$TorchvisionVersion`, weights release). Add
 packages to the `.in` files and re-run the script.
 
@@ -744,6 +826,13 @@ git push
 | `git clone` stops with an LFS download or quota error | GitHub's monthly LFS allowance is used up: wait for the next month, raise the limit under GitHub **Settings → Billing**, or copy the folder instead |
 | `git add`: `unable to write file .git/objects/...: Invalid argument` or LFS `Unable to move ...` | Antivirus is scanning the files git is writing. Run `git add` again (finished files are kept), add the files one folder at a time, or exclude the project folder from real-time scanning |
 | `git push`: `RPC failed; HTTP 408` | The upload timed out. Run `git -c http.postBuffer=1048576000 push`; LFS files that were already uploaded are skipped |
+| `detect label`: `Labeling tool not installed` | Run `setup_windows.ps1` again (without `-NoLabeler`) |
+| `detect label`: `The labeling tool is bundled for Windows only` | Label on a Windows PC and copy the folder, or use another tool (section 8.3) |
+| `detect label`: `The model knows none of the classes ...` | `--model` must know at least one class of `classes.txt` (by name). Use an earlier run trained on these classes |
+| Setup: `Labeler skipped: ... wheels ... were not downloaded` | Partial clone: run the `git lfs pull --include ...` command shown, then setup again |
+| `detect label`: `classes.txt already lists ...` | The folder is already labeled with other classes. Leave out `--classes`, or edit `classes.txt` by hand (add new classes at the end only) |
+| `WARNING: ignored boxes with labels not in classes.txt` | Boxes from an older class list or another tool. Open the images in the app and change their class (`Ctrl+E`) |
+| The AI assist model list does not show your model | Run `detect label` with `--model` (without `--no-assist`); or press `Ctrl+A`, choose *Load Custom Model* and select `<run>\weights\best.xanylabeling.yaml` |
 | Pi: `No bundle for Python X` | Use Raspberry Pi OS Trixie (3.13) or Bookworm (3.11), or add the version to the bundle (section 16) |
 | `device` shows CPU on a GPU PC | Install/update the NVIDIA driver (580+), then run `setup_windows.ps1` again. GTX 10-series and older need a `cu126` bundle (section 16) |
 | `CUDA out of memory` | Lower `--batch` (8, 4) or `--imgsz`, or use `--batch -1` |
@@ -767,6 +856,8 @@ detect check [--smoke]
 detect dataset demo   [--name demo] [--count 200] [--size 640] [--seed 0]
 detect dataset split  SOURCE --name NAME [--classes ...] [--val 0.2] [--test 0.0] [--seed 0] [--move] [--overwrite]
 detect dataset check  DATA
+detect label   FOLDER [--classes ...] [--model MODEL] [--conf 0.25] [--imgsz N] [--device D] [--overwrite]
+               [--no-assist] [--convert-only]                                                    (Windows)
 detect train   [--data DATA] [--model yolo26n.pt] [--config train.yaml] [--cpu-config train_cpu.yaml|none]
                [--epochs N] [--imgsz N] [--batch N] [--device D] [--workers N] [--patience N] [--name NAME]
                [--resume RUN] [key=value ...]

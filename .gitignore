@@ -4,12 +4,16 @@ vendor/Ultralytics/*.json
 .prep/
 .prep_log*.txt
 weights/*.onnx
+weights/*.xanylabeling.yaml
 weights/*_ncnn_model/
 weights/*_openvino_model/
 
 # Virtual environments
 /.venv/
+/.venv-label/
 /venv/
+# X-AnyLabeling settings and data (created by `detect label`)
+/.labeler/
 
 # Training / inference outputs
 runs/

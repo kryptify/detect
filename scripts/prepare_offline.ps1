@@ -25,9 +25,9 @@
 #>
 [CmdletBinding()]
 param(
-    # Which bundles to build: "windows", "pi", or both.
-    [ValidateSet("windows", "pi")]
-    [string[]]$Targets = @("windows", "pi"),
+    # Which bundles to build: "windows", "pi", "labeler" (X-AnyLabeling for Windows).
+    [ValidateSet("windows", "pi", "labeler")]
+    [string[]]$Targets = @("windows", "pi", "labeler"),
 
     # PyTorch builds for Windows. setup_windows.ps1 picks one per PC:
     # cu130 = NVIDIA GTX 16 / RTX 20-series and newer, driver >= 580; cu126 = also older GPUs (GTX 10-series);
@@ -42,6 +42,10 @@ param(
     # Python versions on the Raspberry Pi: 3.13 = Raspberry Pi OS Trixie, 3.11 = Bookworm.
     [ValidateSet("3.11", "3.12", "3.13")]
     [string[]]$PiPython = @("3.13", "3.11"),
+
+    # Python version for the labeling tool on Windows (X-AnyLabeling needs 3.11 or newer).
+    [ValidateSet("3.11", "3.12", "3.13")]
+    [string]$LabelerPython = "3.12",
 
     # Pretrained weights to bundle (n < s < m < l < x: bigger is more accurate and slower).
     [string[]]$Weights = @("yolo26n", "yolo26s", "yolo26m", "yolo26l", "yolo26x"),
@@ -143,20 +147,23 @@ function Build-Target {
     Write-Host ("Wheels: vendor\wheels\{0}  ({1:N2} GB)" -f $Name, $size)
 }
 
-if ($Targets -contains "windows") {
-    Write-Step "Portable Python $WindowsPython for Windows"
+function Install-PortablePython([string]$Version) {
+    Write-Step "Portable Python $Version for Windows"
     $pyDir = Join-Path $Root "vendor\python"
-    Invoke-Checked $uv @("python", "install", $WindowsPython, "--install-dir", $pyDir, "--no-bin", "--no-registry")
+    Invoke-Checked $uv @("python", "install", $Version, "--install-dir", $pyDir, "--no-bin", "--no-registry")
     Get-ChildItem $pyDir -Filter "*.exe" -File | Remove-Item -Force   # installers from older bundle layouts
     # uv's minor-version junction stores an absolute path that breaks when the folder is copied, and its
     # .gitignore would keep the portable Python out of the repository.
     Get-ChildItem $pyDir -Force | Where-Object { $_.LinkType -or $_.Name -in ".temp", ".lock", ".gitignore" } |
         ForEach-Object { if ($_.LinkType) { $_.Delete() } else { Remove-Item $_.FullName -Recurse -Force } }
-    $portable = Get-ChildItem $pyDir -Directory -Filter "cpython-$WindowsPython.*-windows-x86_64-none" |
+    $portable = Get-ChildItem $pyDir -Directory -Filter "cpython-$Version.*-windows-x86_64-none" |
         Sort-Object Name -Descending | Select-Object -First 1
-    if (-not $portable) { throw "Portable Python $WindowsPython not found in $pyDir" }
+    if (-not $portable) { throw "Portable Python $Version not found in $pyDir" }
     Write-Host "Portable Python: vendor\python\$($portable.Name)"
+}
 
+if ($Targets -contains "windows") {
+    Install-PortablePython $WindowsPython
     $tag = $WindowsPython.Replace(".", "")
     foreach ($build in $WindowsBuilds) {
         $torchIndex = "https://download.pytorch.org/whl/$build"
@@ -175,6 +182,13 @@ if ($Targets -contains "pi") {
         Build-Target -Name "pi-aarch64-py$($v.Replace('.', ''))" -PyVersion $v -UvPlatform "aarch64-manylinux_2_36" `
             -PipPlatforms $piPlatforms -Requirements $req -ExtraIndex "https://download.pytorch.org/whl/cpu"
     }
+}
+
+if ($Targets -contains "labeler") {
+    Install-PortablePython $LabelerPython
+    $req = Get-Content (Join-Path $Root "requirements\label.in")
+    Build-Target -Name "win-label-py$($LabelerPython.Replace('.', ''))" -PyVersion $LabelerPython `
+        -UvPlatform "x86_64-pc-windows-msvc" -PipPlatforms @("win_amd64") -Requirements $req
 }
 
 foreach ($old in "windows-target.txt", "pi-target.txt") { Remove-Item (Join-Path $WheelRoot $old) -ErrorAction SilentlyContinue }

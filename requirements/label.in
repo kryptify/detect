@@ -1,0 +1,3 @@
+# Labeling tool (Windows only), installed into its own environment .venv-label by setup_windows.ps1.
+# GPL-3.0. "cpu" adds ONNX Runtime for the in-app AI assist; pre-labeling by "detect label" uses .venv.
+x-anylabeling-cvhub[cpu]==4.3.4

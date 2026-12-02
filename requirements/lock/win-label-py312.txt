@@ -1,0 +1,188 @@
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   httpx2
+    #   openai
+attrs==26.1.0
+    # via jsonlines
+certifi==2026.11.20
+    # via requests
+cffi==2.1.1
+    # via cryptography
+charset-normalizer==3.5.3
+    # via requests
+click==8.5.1
+    # via huggingface-hub
+colorama==0.4.6
+    # via tqdm
+contourpy==1.4.0
+    # via matplotlib
+cryptography==51.0.0
+    # via x-anylabeling-cvhub
+cycler==0.12.1
+    # via matplotlib
+darkdetect==0.8.0
+    # via x-anylabeling-cvhub
+filelock==4.3.2
+    # via huggingface-hub
+flatbuffers==25.12.19
+    # via onnxruntime
+fonttools==4.69.1
+    # via matplotlib
+fsspec==2026.9.0
+    # via huggingface-hub
+h11==0.16.0
+    # via httpcore2
+hf-xet==1.8.0
+    # via huggingface-hub
+httpcore2==2.17.0
+    # via httpx2
+httpx2==2.17.0
+    # via
+    #   huggingface-hub
+    #   openai
+huggingface-hub==2.5.0
+    # via tokenizers
+idna==3.20
+    # via
+    #   anyio
+    #   httpx2
+    #   requests
+importlib-metadata==10.2.0
+    # via x-anylabeling-cvhub
+jiter==0.19.0
+    # via openai
+json-repair==0.64.10
+    # via x-anylabeling-cvhub
+jsonlines==4.0.0
+    # via x-anylabeling-cvhub
+kiwisolver==1.5.1
+    # via matplotlib
+lapx==0.13.1
+    # via x-anylabeling-cvhub
+lazy-importer==0.1.0
+    # via importlib-metadata
+markdown==3.11.4
+    # via x-anylabeling-cvhub
+matplotlib==3.11.2
+    # via x-anylabeling-cvhub
+ml-dtypes==0.7.0
+    # via onnx
+natsort==8.4.0
+    # via x-anylabeling-cvhub
+numpy==2.5.5
+    # via
+    #   contourpy
+    #   lapx
+    #   matplotlib
+    #   ml-dtypes
+    #   onnx
+    #   onnxruntime
+    #   opencv-contrib-python-headless
+    #   qimage2ndarray
+    #   scipy
+    #   shapely
+    #   x-anylabeling-cvhub
+onnx==1.23.2
+    # via x-anylabeling-cvhub
+onnxruntime==1.32.0
+    # via x-anylabeling-cvhub
+openai==3.62.2
+    # via x-anylabeling-cvhub
+opencv-contrib-python-headless==5.1.0.95
+    # via x-anylabeling-cvhub
+packaging==26.4
+    # via
+    #   huggingface-hub
+    #   matplotlib
+    #   onnxruntime
+pillow==13.0.0
+    # via
+    #   matplotlib
+    #   pillow-heif
+    #   x-anylabeling-cvhub
+pillow-heif==1.9.0
+    # via x-anylabeling-cvhub
+protobuf==7.36.2
+    # via
+    #   onnx
+    #   onnxruntime
+psutil==7.2.2
+    # via x-anylabeling-cvhub
+pyclipper==1.4.0
+    # via x-anylabeling-cvhub
+pycparser==3.12
+    # via cffi
+pydantic==2.14.4
+    # via openai
+pydantic-core==2.50.5
+    # via pydantic
+pyparsing==3.3.3
+    # via matplotlib
+pyqt6==6.12.1
+    # via
+    #   pyqt6-webengine
+    #   x-anylabeling-cvhub
+pyqt6-qt6==6.12.1
+    # via pyqt6
+pyqt6-sip==13.13.1
+    # via
+    #   pyqt6
+    #   pyqt6-webengine
+pyqt6-webengine==6.140.1
+    # via x-anylabeling-cvhub
+pyqt6-webengine-qt6==6.140.0
+    # via pyqt6-webengine
+python-dateutil==4.0.0
+    # via matplotlib
+pyyaml==6.0.4
+    # via
+    #   huggingface-hub
+    #   x-anylabeling-cvhub
+qimage2ndarray==1.10.0
+    # via x-anylabeling-cvhub
+requests==2.34.2
+    # via x-anylabeling-cvhub
+scipy==1.18.1
+    # via x-anylabeling-cvhub
+shapely==2.2.0
+    # via x-anylabeling-cvhub
+six==1.17.0
+    # via x-anylabeling-cvhub
+sniffio==1.3.1
+    # via openai
+socksio==1.0.0
+    # via x-anylabeling-cvhub
+termcolor==3.3.0
+    # via x-anylabeling-cvhub
+tokenizers==0.23.3
+    # via x-anylabeling-cvhub
+tqdm==4.70.1
+    # via
+    #   huggingface-hub
+    #   x-anylabeling-cvhub
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0
+    # via
+    #   anyio
+    #   httpx2
+    #   huggingface-hub
+    #   onnx
+    #   openai
+    #   pydantic
+    #   pydantic-core
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via pydantic
+tzdata==2026.6
+    # via python-dateutil
+urllib3==2.8.0
+    # via requests
+x-anylabeling-cvhub==4.3.4
+    # via -r .prep/win-label-py312.in
+zipp==4.1.2
+    # via importlib-metadata

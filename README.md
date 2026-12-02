@@ -4,15 +4,16 @@ Train and run custom object detectors (for example ripe tomatoes and peppers) wi
 [Ultralytics YOLO26](https://docs.ultralytics.com/), completely offline, on an NVIDIA GPU or on the CPU.
 
 This folder already contains everything it needs: a portable Python, all Python packages for Windows
-(NVIDIA CUDA and CPU-only builds) and Raspberry Pi, the YOLO26 pretrained weights and fonts. Nothing has to
-be downloaded or installed, and no internet connection is ever required.
+(NVIDIA CUDA and CPU-only builds) and Raspberry Pi, the YOLO26 pretrained weights and fonts, and the
+labeling app X-AnyLabeling for Windows. Nothing has to be downloaded or installed, and no internet
+connection is ever required.
 
 **Full instructions: [docs/MANUAL.md](docs/MANUAL.md)**
 
 ## Quick start
 
 Get the folder onto the machine, either by copying it (USB drive, zip) or with a clone. Cloning downloads the
-whole 3.3 GB bundle and needs [Git LFS](https://git-lfs.com/) (included in Git for Windows; on the Pi run
+whole 3.7 GB bundle and needs [Git LFS](https://git-lfs.com/) (included in Git for Windows; on the Pi run
 `sudo apt install git-lfs`):
 
 ```bash
@@ -20,7 +21,7 @@ git lfs install
 git clone https://github.com/kryptify/detect.git
 ```
 
-Then set it up once (takes about a minute, offline):
+Then set it up once (takes a few minutes, offline):
 
 ```powershell
 # Windows 10/11: picks the NVIDIA (CUDA) or CPU build automatically
@@ -36,6 +37,7 @@ Typical workflow (Windows shown; on the Pi use `./detect.sh` instead of `.\detec
 
 ```powershell
 .\detect check --smoke                                    # verify the installation
+.\detect label D:\labeled\tomato --classes tomato pepper  # draw boxes (Windows; --model pre-labels)
 .\detect dataset split D:\labeled\tomato --name tomato    # build a dataset from labeled images
 .\detect train --data tomato --model yolo26s.pt           # train (GPU if available, otherwise CPU)
 .\detect val --model runs\train\tomato-yolo26s            # measure accuracy
@@ -62,9 +64,10 @@ Try the whole pipeline without your own data: `.\detect dataset demo`, then
 | `docs/` | the manual, and YOLO26 papers as PDFs in `docs/papers/` |
 
 The whole bundle is in the repository: wheels and weights are stored with Git LFS, the portable Python as
-normal files. Only `.venv`, `runs/` and your datasets are not.
+normal files. Only `.venv`, `.venv-label`, `.labeler`, `runs/` and your datasets are not.
 
 ## License
 
 Ultralytics YOLO is licensed under AGPL-3.0. Distributing a product that contains it requires releasing
-your source code under AGPL-3.0 or buying an Ultralytics Enterprise License. See the manual, section 15.
+your source code under AGPL-3.0 or buying an Ultralytics Enterprise License. The bundled labeling app
+X-AnyLabeling is GPL-3.0. See the manual, section 15.
