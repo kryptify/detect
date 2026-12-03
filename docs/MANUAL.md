@@ -31,8 +31,9 @@ use `./detect.sh ...` with the same arguments, and `/` instead of `\` in paths.
 
 ## 1. How the project works
 
-- **Offline from the start.** The folder already contains a portable Python for Windows, every Python
-  package as wheel files, the YOLO26 pretrained weights and the fonts used to draw labels. Setup and all
+- **Offline from the start.** The folder already contains a portable Python for Windows (with its own copy
+  of the Microsoft Visual C++ runtime), every Python package as wheel files, the YOLO26 pretrained weights
+  and the fonts used to draw labels. Setup and all
   commands work with no network connection, on a machine that has never been online, and nothing has to be
   installed first.
 - **GPU or CPU.** Windows has two package bundles: NVIDIA CUDA and CPU-only. Setup picks the right one for the
@@ -753,6 +754,10 @@ licensed under **AGPL-3.0**:
 The rest of this project's training and inference dependencies use permissive licenses (BSD, MIT, Apache
 2.0).
 
+`vendor/python/cpython-*/` contains the Microsoft Visual C++ runtime DLLs (`msvcp140.dll`,
+`vcruntime140*.dll` and others), copied from Microsoft's redistributable package. Microsoft allows
+distributing these files next to an application ("local deployment").
+
 The labeling app X-AnyLabeling and its GUI library PyQt6 are licensed under **GPL-3.0**. It runs as a
 separate program in its own environment and only reads and writes label files, so it does not change the
 license of your models or of `detect`. If you redistribute the project folder, `vendor/wheels/win-label-*`
@@ -769,8 +774,9 @@ Windows PC with any Python installed:
 powershell -ExecutionPolicy Bypass -File scripts\prepare_offline.ps1
 ```
 
-It downloads the portable Python, resolves exact versions into `requirements\lock\`, downloads all wheels
-into `vendor\wheels\`, the weights and fonts, removes wheels that are no longer locked, and finally rebuilds
+It downloads the portable Python and adds the latest Microsoft Visual C++ runtime to it (extracted from
+`vc_redist.x64.exe`, nothing is installed), resolves exact versions into `requirements\lock\`, downloads all
+wheels into `vendor\wheels\`, the weights and fonts, removes wheels that are no longer locked, and finally rebuilds
 `.venv` on that PC from the bundle to prove it installs offline. Files that already exist are skipped. Then
 publish the update (below) or copy the updated folder to the machines, and run their setup script again.
 
@@ -845,6 +851,7 @@ git push
 | Pi: Picamera2 crashes with a numpy error | System Picamera2 and the venv's numpy disagree. On Bookworm, rebuild the Pi bundle with `numpy<2` added to `common.in`, or use a USB webcam (`--source 0`) |
 | Pi: `--show` fails | No desktop session. Run without `--show` (results are saved), or from the Pi desktop / VNC |
 | PowerShell: "running scripts is disabled" | Use `powershell -ExecutionPolicy Bypass -File ...` as shown, and `.\detect` (a `.cmd` file, not affected) |
+| `torch NOT WORKING: [WinError 1114] ... c10.dll` (or `WinError 126`) | The Visual C++ runtime is too old. The bundled Python folders contain a current copy (`msvcp140.dll` and others in `vendor\python\cpython-*`); if `detect check` says it is missing, copy the folder again or `git pull`. Installing the latest *Microsoft Visual C++ Redistributable (x64)* also fixes it |
 | `UserWarning: cudaGetDeviceCount() returned cudaErrorNotSupported` | Harmless on PCs without an NVIDIA GPU: the CUDA build of PyTorch is falling back to the CPU |
 | `WARNING Ultralytics settings updated to the latest schema` | Shown once after setup or after moving the folder; the project paths are kept |
 | Need internet features temporarily | Set `YOLO_OFFLINE=false` (PowerShell: `$env:YOLO_OFFLINE="false"`) before running |

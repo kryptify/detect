@@ -65,6 +65,11 @@ $TorchvisionVersion = "0.29.1"
 $WeightsRelease = "https://github.com/ultralytics/assets/releases/download/v8.4.0"
 $FontsRelease = "https://github.com/ultralytics/assets/releases/download/v0.0.0"
 $Fonts = @("Arial.ttf", "Arial.Unicode.ttf")
+# Latest Visual C++ x64 runtime. Its DLLs are copied next to each portable python.exe, where Windows finds them
+# before System32: wheels built with a newer MSVC fail against an older system runtime (torch: WinError 1114, c10.dll).
+$VcRedistUrl = "https://aka.ms/vc14/vc_redist.x64.exe"
+$VcRuntimeDlls = @("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_atomic_wait.dll",
+    "msvcp140_codecvt_ids.dll", "vcomp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcruntime140_threads.dll")
 
 $Root = Split-Path -Parent $PSScriptRoot
 $PrepDir = Join-Path $Root ".prep"
@@ -160,6 +165,67 @@ function Install-PortablePython([string]$Version) {
         Sort-Object Name -Descending | Select-Object -First 1
     if (-not $portable) { throw "Portable Python $Version not found in $pyDir" }
     Write-Host "Portable Python: vendor\python\$($portable.Name)"
+    $runtime = Get-VcRuntime
+    foreach ($dll in $VcRuntimeDlls) { Copy-Item (Join-Path $runtime $dll) $portable.FullName -Force }
+    Write-Host "Visual C++ runtime $((Get-Item (Join-Path $runtime 'msvcp140.dll')).VersionInfo.FileVersion) added"
+}
+
+$script:VcRuntimeDir = $null
+function Get-VcRuntime {
+    # Returns a folder with the runtime DLLs, extracted from Microsoft's installer without installing it.
+    if ($script:VcRuntimeDir) { return $script:VcRuntimeDir }
+    Write-Step "Visual C++ runtime"
+    $work = Join-Path $PrepDir "vcredist"
+    if (Test-Path $work) { Remove-Item $work -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $work | Out-Null
+    $exe = Join-Path $work "vc_redist.x64.exe"
+    Save-Url $VcRedistUrl $exe
+    $sig = Get-AuthenticodeSignature $exe
+    if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notlike "CN=Microsoft Corporation,*") {
+        throw "vc_redist.x64.exe is not validly signed by Microsoft ($($sig.Status))"
+    }
+    # The installer keeps its files in CAB archives appended to the exe (a WiX Burn bundle): cut them out.
+    $carve = Join-Path $work "carve.py"
+    Set-Content $carve -Encoding ASCII -Value @'
+import struct, sys
+from pathlib import Path
+data = Path(sys.argv[1]).read_bytes()
+out = Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+pos = n = 0
+while (pos := data.find(b"MSCF\0\0\0\0", pos)) != -1:
+    size = struct.unpack_from("<I", data, pos + 8)[0]
+    if 0 < size <= len(data) - pos and data[pos + 24:pos + 26] == b"\x03\x01":
+        (out / f"cab{n}.cab").write_bytes(data[pos:pos + size]); n += 1; pos += size
+    else:
+        pos += 4
+'@
+    Invoke-Checked $prepPy @($carve, $exe, (Join-Path $work "cabs"))
+    $files = Join-Path $work "files"
+    New-Item -ItemType Directory -Force -Path $files | Out-Null
+    foreach ($cab in Get-ChildItem (Join-Path $work "cabs") -Filter *.cab) {
+        & expand.exe "-F:*" $cab.FullName $files | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "expand.exe failed on $($cab.Name)" }
+    }
+    # The bundle manifest ("0") maps the anonymous payload names (a0, a1, ...) to the packaged files.
+    [xml]$manifest = Get-Content (Join-Path $files "0") -Raw
+    $msiDir = Join-Path $work "msi"
+    New-Item -ItemType Directory -Force -Path $msiDir | Out-Null
+    foreach ($leaf in "vc_runtimeMinimum_x64.msi", "cab1.cab") {
+        $payload = $manifest.BurnManifest.Payload |
+            Where-Object { $_.FilePath -like "*\vcRuntimeMinimum_amd64\$leaf" } | Select-Object -First 1
+        if (-not $payload) { throw "vc_redist.x64.exe has no vcRuntimeMinimum_amd64\$leaf; its layout changed" }
+        Copy-Item (Join-Path $files $payload.SourcePath) (Join-Path $msiDir $leaf)
+    }
+    # Administrative install: only unpacks the MSI into a folder, nothing is installed on this PC.
+    $target = Join-Path $work "runtime"
+    $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @(
+        "/a", "`"$(Join-Path $msiDir 'vc_runtimeMinimum_x64.msi')`"", "/qn", "TARGETDIR=`"$target`"")
+    if ($p.ExitCode -ne 0) { throw "msiexec /a failed ($($p.ExitCode))" }
+    $script:VcRuntimeDir = Join-Path $target "System64"
+    foreach ($dll in $VcRuntimeDlls) {
+        if (-not (Test-Path (Join-Path $script:VcRuntimeDir $dll))) { throw "$dll is missing from the Visual C++ runtime" }
+    }
+    return $script:VcRuntimeDir
 }
 
 if ($Targets -contains "windows") {

@@ -161,6 +161,12 @@ def cmd_check(a, extra) -> int:
             rows.append(("device", f"CPU, {os.cpu_count()} threads{note}"))
     except Exception as e:  # noqa: BLE001
         rows.append(("torch", f"NOT WORKING: {e}"))
+        if "WinError 1114" in str(e) or "WinError 126" in str(e):
+            base = Path(sys._base_executable).parent
+            rows.append(("", "The Visual C++ runtime is too old or missing. " + (
+                f"{base} has no msvcp140.dll: copy the project folder again (complete)"
+                if not (base / "msvcp140.dll").is_file()
+                else "Install the latest Microsoft Visual C++ Redistributable (x64)")))
         ok = False
 
     for label, dist, module in (
