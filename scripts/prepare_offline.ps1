@@ -245,8 +245,10 @@ if ($Targets -contains "pi") {
     # PyPI's aarch64 torch is the CUDA build (~2.5 GB of NVIDIA libraries); the Pi needs the CPU build.
     $req = @($common) + @("torch==$TorchVersion+cpu", "torchvision==$TorchvisionVersion+cpu")
     foreach ($v in $PiPython) {
+        # Python 3.11 = Raspberry Pi OS Bookworm, whose system Picamera2 needs numpy 1.x
+        $piReq = if ($v -eq "3.11") { $req + @(Get-Content (Join-Path $Root "requirements\pi-bookworm.in")) } else { $req }
         Build-Target -Name "pi-aarch64-py$($v.Replace('.', ''))" -PyVersion $v -UvPlatform "aarch64-manylinux_2_36" `
-            -PipPlatforms $piPlatforms -Requirements $req -ExtraIndex "https://download.pytorch.org/whl/cpu"
+            -PipPlatforms $piPlatforms -Requirements $piReq -ExtraIndex "https://download.pytorch.org/whl/cpu"
     }
 }
 

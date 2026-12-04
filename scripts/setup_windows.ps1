@@ -50,6 +50,15 @@ $target = switch ($Device) {
     }
 }
 Write-Host "Bundle:   $target $(if ($target -like 'win-cpu-*') { '(CPU)' } else { '(NVIDIA CUDA)' })"
+if ($target -like "win-cu*" -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) {
+    $driver = (& nvidia-smi --query-gpu=driver_version --format=csv,noheader 2>$null | Select-Object -First 1)
+    # PyTorch's CUDA 13.x builds need driver 580+, CUDA 12.x builds 528+
+    $minDriver = if ($target -like "win-cu13*") { 580 } else { 528 }
+    if ($driver -and [double]($driver.Trim().Split(".")[0]) -lt $minDriver) {
+        Write-Warning ("NVIDIA driver $($driver.Trim()) is too old for $target (needs $minDriver or newer); training " +
+            "would run on the CPU. Install a current driver for your GPU, then run this script again (docs\MANUAL.md, section 2).")
+    }
+}
 
 $wheelDir = Join-Path $Root "vendor\wheels\$target"
 $needTag = $target.Split("-")[-1].Replace("py", "")          # e.g. 310

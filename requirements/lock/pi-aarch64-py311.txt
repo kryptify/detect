@@ -44,8 +44,9 @@ ncnn==1.0.20261020
     # via -r .prep/pi-aarch64-py311.in
 networkx==3.6.1
     # via torch
-numpy==2.4.6
+numpy==1.26.4
     # via
+    #   -r .prep/pi-aarch64-py311.in
     #   contourpy
     #   lap
     #   matplotlib
@@ -56,7 +57,7 @@ numpy==2.4.6
     #   ultralytics-thop
 nvidia-ml-py==13.615.71
     # via ultralytics
-opencv-python==5.1.0.95
+opencv-python==4.11.0.86
     # via ultralytics
 packaging==26.4
     # via matplotlib

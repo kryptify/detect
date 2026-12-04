@@ -72,6 +72,11 @@ five pretrained weights (0.23 GB). The whole bundle is about 3.7 GB.
   newer** installed. The driver is the one thing that is not bundled, because it depends on the GPU model; it
   usually comes with the PC or Windows Update. Without a working driver, setup still works and uses the CPU.
   Older GPUs (GTX 10-series) need a `cu126` bundle (section 16).
+- **CUDA version.** PyTorch brings its own CUDA 13.0 libraries, so an installed CUDA Toolkit (12.4, 11.6, ...)
+  is not used and does not matter. Only the driver matters: run `nvidia-smi` and look at `CUDA Version` in the
+  top right. It must say **13.0 or higher**. If it says 12.4 or 11.6, the driver is too old: install a current
+  driver (580+). Newer drivers still run programs built for older CUDA versions, so other CUDA software on
+  the PC keeps working.
 - Disk: about 3.7 GB for the project (1.7 GB without the CUDA bundle), plus `.venv` after setup (1.1 GB
   CPU, about 3.5 GB CUDA) and `.venv-label` for the labeling app (1.2 GB), plus your datasets and runs.
 
@@ -79,7 +84,8 @@ five pretrained weights (0.23 GB). The whole bundle is about 3.7 GB.
 
 - Raspberry Pi 5 (recommended) or 4, **64-bit** Raspberry Pi OS.
 - Raspberry Pi OS Trixie (Python 3.13) or Bookworm (Python 3.11); both are bundled and setup picks the one
-  that matches `python3 --version`.
+  that matches `python3 --version`. The Bookworm bundle uses numpy 1.26 and OpenCV 4.11 instead of numpy 2
+  and OpenCV 5, because Bookworm's preinstalled Picamera2 only works with numpy 1.x.
 - Camera Module (Picamera2, preinstalled on Raspberry Pi OS) or a USB webcam.
 - The Pi is for running detection. Training on a Pi is possible but extremely slow.
 
@@ -783,7 +789,7 @@ publish the update (below) or copy the updated folder to the machines, and run t
 | Option | Default | Meaning |
 |---|---|---|
 | `-Targets windows,pi,labeler` | all three | which bundles to build (`labeler` = X-AnyLabeling) |
-| `-WindowsBuilds cu130,cpu` | `cu130,cpu` | PyTorch builds for Windows. Add `cu126` for older NVIDIA GPUs (GTX 10-series) or older drivers |
+| `-WindowsBuilds cu130,cpu` | `cu130,cpu` | PyTorch builds for Windows. Add `cu126` for older NVIDIA GPUs (GTX 10-series) or drivers that cannot be updated (`nvidia-smi` shows CUDA 12.x; needs driver 528+). Its torch wheel is 2.4 GB, over GitHub's 2 GB LFS file limit: keep it out of git and copy `vendor\wheels\win-cu126-*` to the PC that needs it. Setup uses the highest CUDA bundle in the folder, so that PC should have only the `cu126` one |
 | `-WindowsPython 3.10` | `3.10` | portable Python version for Windows (3.10–3.13) |
 | `-PiPython 3.13,3.11` | `3.13,3.11` | Python versions for Raspberry Pi bundles |
 | `-LabelerPython 3.12` | `3.12` | portable Python version for the labeling app (3.11–3.13) |
@@ -792,6 +798,7 @@ publish the update (below) or copy the updated folder to the machines, and run t
 | `-NoVenv` | off | skip rebuilding `.venv` on the online PC |
 
 Versions are pinned in `requirements\common.in`, `requirements\export.in` (Windows-only export tools),
+`requirements\pi-bookworm.in` (`numpy<2` for the Bookworm bundle),
 `requirements\label.in` (the labeling app; `detect/labeling.py` is tested with that version) and at
 the top of `scripts\prepare_offline.ps1` (`$TorchVersion`, `$TorchvisionVersion`, weights release). Add
 packages to the `.in` files and re-run the script.
@@ -848,7 +855,7 @@ git push
 | mAP stays near 0 | Check labels: run `dataset check`, open `train_batch0.jpg` to see if boxes are on the objects. Wrong class order in `classes.txt` is a common cause |
 | Many false detections | Raise `--conf`, add background images and hard negatives to the training set |
 | Pi: `ImportError: libGL.so.1` | Use Raspberry Pi OS Desktop, or install the `libgl1` package (download the `.deb` online, `sudo apt install ./libgl1*.deb`) |
-| Pi: Picamera2 crashes with a numpy error | System Picamera2 and the venv's numpy disagree. On Bookworm, rebuild the Pi bundle with `numpy<2` added to `common.in`, or use a USB webcam (`--source 0`) |
+| Pi: Picamera2 fails with a numpy error (`compiled using NumPy 1.x cannot be run in NumPy 2.x`, `numpy.dtype size changed`) | The system Picamera2 and the venv's numpy disagree. The Bookworm bundle ships numpy 1.26 for this; check `.venv/bin/python -c "import numpy; print(numpy.__version__)"` and run `bash scripts/setup_pi.sh --recreate`. On Trixie the system packages use numpy 2, matching the bundle. A USB webcam (`--source 0`) does not use Picamera2 |
 | Pi: `--show` fails | No desktop session. Run without `--show` (results are saved), or from the Pi desktop / VNC |
 | PowerShell: "running scripts is disabled" | Use `powershell -ExecutionPolicy Bypass -File ...` as shown, and `.\detect` (a `.cmd` file, not affected) |
 | `torch NOT WORKING: [WinError 1114] ... c10.dll` (or `WinError 126`) | The Visual C++ runtime is too old. The bundled Python folders contain a current copy (`msvcp140.dll` and others in `vendor\python\cpython-*`); if `detect check` says it is missing, copy the folder again or `git pull`. Installing the latest *Microsoft Visual C++ Redistributable (x64)* also fixes it |

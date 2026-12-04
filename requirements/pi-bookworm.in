@@ -1,0 +1,4 @@
+# Extra requirements for the Raspberry Pi OS Bookworm bundle (pi-aarch64-py311), added to common.in.
+# Bookworm's preinstalled Picamera2 imports python3-simplejpeg, which is compiled for numpy 1.x and fails to
+# import next to numpy 2. This also selects opencv-python 4.11 (5.x needs numpy 2).
+numpy<2
